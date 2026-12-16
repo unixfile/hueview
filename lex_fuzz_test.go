@@ -283,3 +283,11 @@ func mdFencesGo(src string) bool {
 func mdLoneCRFrontMatter(src string) bool {
 	return mdFrontMatter(ensureLF(src)) != mdFrontMatter(strings.ReplaceAll(src, "\r\n", "\n"))
 }
+
+func FuzzXMLChroma(f *testing.F) {
+	fuzzChroma(f, "a.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE r>\n<!-- c -->\n<r:a xmlns:r='u' b=\"1\" c=2>\n  t &amp; x<![CDATA[ <y> ]]>\n  <e/>\n</r:a>\n", "<a b>", "<a b=>", "<a b=\"c>", "&a b;", "<!--", "<?x", "<![CDATA[", "< / a >", "<a\n/>")
+}
+
+func FuzzXMLTokens(f *testing.F) {
+	fuzzLexer(f, xmlTokens, "<a b=\"c\"/>\n", "<", "&", "<!--", "\xff")
+}

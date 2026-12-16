@@ -1,6 +1,6 @@
 # hueview
 
-hueview lexes source code into chroma's tokens for 24 languages, at 0.1 to 2.5 µs a line where chroma takes 2 to 140. Other languages go through chroma. It is for Go programs that highlight whole files at once, eg a server that renders code pages or a static site build.
+hueview lexes source code into chroma's tokens for 25 languages, at 0.1 to 2.5 µs a line where chroma takes 2 to 140. Other languages go through chroma. It is for Go programs that highlight whole files at once, eg a server that renders code pages or a static site build.
 
 Its lexers started in [dirview](https://github.com/unixfile/dirview), which colours a code page within 5 ms. It is MIT licensed; the lexers follow chroma's rules, which follow Pygments, so `NOTICE` carries both notices.
 
@@ -100,5 +100,5 @@ speedup 94.9
 
 ## Docs
 
-- [Languages and speed](doc/speed.md): the 24 languages, their speed against chroma, and how closely they match it
+- [Languages and speed](doc/speed.md): the 25 languages, their speed against chroma, and how closely they match it
 - [Testing](doc/testing.md): the tests, the comparison with chroma and the fuzz targets

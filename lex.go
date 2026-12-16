@@ -38,6 +38,7 @@ var ownLexers = map[chroma.Lexer]func(string) lex{
 	lexers.Get("lua"):        luaSpans,
 	lexers.Get("html"):       htmlSpans,
 	lexers.Get("mysql"):      mysqlSpans,
+	lexers.Get("xml"):        xmlSpans,
 }
 
 // ensureLF turns \r\n and a lone \r into \n, as chroma does to every
@@ -264,6 +265,7 @@ var (
 	htmlTokens   = tokensOf(htmlSpans)
 	mysqlTokens  = tokensOf(mysqlSpans)
 	mdTokens     = tokensOf(mdSpans)
+	xmlTokens    = tokensOf(xmlSpans)
 )
 
 // tokensOf turns a lexer's spans into chroma's tokens.

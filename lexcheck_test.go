@@ -178,6 +178,8 @@ func TestOwnLexersSamples(t *testing.T) {
 		{"a.md", "---\ntitle: x\n---\n# Title\n## Sub #\n#\nnext\n<!-- c\n-->\n- [x] done *now*\n  * a **b** ~~c~~ `d`\n" +
 			"1. one [l](u) ![i](p)\n> q *e*\ntext\n*e* @who #tag a\\*b\n```\nplain\n```\n```go\nfunc f() {}\n```\n" +
 			"```nosuchlang\nx\n```\n```nosuchlang\ny\n```\n```c\nint x;\n"},
+		{"a.xml", "<?xml version=\"1.0\"?>\n<!DOCTYPE r [ <!ENTITY e \"x\"> ]>\n<!-- c - d -->\n<r:a xmlns:r='u' b = \"1\" c=2 d>\n" +
+			"  t &amp; &e; & x<![CDATA[ <y> ]]>\n  <e/><f / ><g\n  h=\"i\nj\"/>\n</r:a >\n< /k>\n<l m=>n</l>\n"},
 	} {
 		l := codeLexer(c.name)
 		it, err := chroma.Coalesce(l).Tokenise(nil, c.src)
