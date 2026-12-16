@@ -147,7 +147,7 @@ func TestUsageIsDocopt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(uv, "run", "--quiet", "--script", "testdata/docopt-check.py", path)
-	cmd.Stdin = strings.NewReader("\n--lang=go\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
+	cmd.Stdin = strings.NewReader("\n--lang=go\n--style=dracula --lang=go\n--style dracula\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	switch {
@@ -189,5 +189,34 @@ func TestColourPipedHasNoBackground(t *testing.T) {
 	_, out, _ := huvu(t, "package main\n", "--lang=go")
 	if strings.Contains(out, "\033[48;") || strings.Contains(out, clearEOL) {
 		t.Errorf("background in piped output %q", out)
+	}
+}
+
+func TestStyle(t *testing.T) {
+	src := "package main\n"
+	_, mono, _ := huvu(t, src, "--lang=go")
+	for _, args := range [][]string{{"--lang=go", "--style=github"}, {"--style", "GitHub", "--lang=go"}} {
+		code, out, errOut := huvu(t, src, args...)
+		if code != 0 || errOut != "" || out == mono || ansi.ReplaceAllString(out, "") != src {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out, errOut)
+		}
+	}
+	if _, out, _ := huvu(t, src, "--lang=go", "--style=monokai"); out != mono {
+		t.Errorf("--style=monokai differs from the default: %q", out)
+	}
+}
+
+func TestStyleErrors(t *testing.T) {
+	code, out, errOut := huvu(t, "x", "--style=nosuchstyle")
+	if code != 2 || out != "" || !strings.HasPrefix(errOut, "E2: no style named nosuchstyle; chroma's styles are abap, ") || !strings.Contains(errOut, "monokai") {
+		t.Errorf("unknown style: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	code, out, errOut = huvu(t, "x", "-t", "--style=github")
+	if code != 22 || out != "" || errOut != "E22: --style colours the source, which --time does not\n"+usage {
+		t.Errorf("--style with -t: exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	code, _, errOut = huvu(t, "x", "--style")
+	if code != 22 || !strings.HasPrefix(errOut, "E22: --style needs a value\n") {
+		t.Errorf("bare --style: exit %d, stderr %q", code, errOut)
 	}
 }

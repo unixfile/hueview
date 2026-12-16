@@ -42,7 +42,7 @@ return html.New().Format(w, styles.Get("github"), it)
 
 ```
 Usage:
-  huvu [--lang=LANG] < FILE
+  huvu [--lang=LANG] [--style=NAME] < FILE
   huvu (-t | --time) [--lang=LANG] < FILE
   huvu -h | --help
   huvu -V | --version
@@ -51,6 +51,8 @@ Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
                  go, python or main.go; without it, chroma guesses from the
                  source
+  --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
+                 dracula or solarized-light [default: monokai]
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -73,7 +75,7 @@ own yes
 speedup 94.9
 ```
 
-`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours and chroma's monokai style. On a terminal, huvu also paints monokai's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
+`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours, in chroma's monokai style unless `--style` names another of chroma's 74. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
 
 ## Docs
 

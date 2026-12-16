@@ -22,7 +22,7 @@ import (
 
 // usage is docopt; TestUsageIsDocopt checks it with docopt-ng.
 const usage = `Usage:
-  huvu [--lang=LANG] < FILE
+  huvu [--lang=LANG] [--style=NAME] < FILE
   huvu (-t | --time) [--lang=LANG] < FILE
   huvu -h | --help
   huvu -V | --version
@@ -31,6 +31,8 @@ Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
                  go, python or main.go; without it, chroma guesses from the
                  source
+  --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
+                 dracula or solarized-light [default: monokai]
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -56,10 +58,24 @@ func main() {
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	var lang string
-	var timing, help, version bool
+	lang, styleName := "", "monokai"
+	var timing, help, version, styled bool
+	values := map[string]*string{"--lang": &lang, "--style": &styleName}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		name, value, eq := strings.Cut(a, "=")
+		if p := values[name]; p != nil {
+			if !eq {
+				if i+1 == len(args) {
+					return usageError(stderr, name+" needs a value")
+				}
+				i++
+				value = args[i]
+			}
+			*p = value
+			styled = styled || name == "--style"
+			continue
+		}
 		switch {
 		case a == "--":
 			if i+1 < len(args) {
@@ -71,14 +87,6 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			help = true
 		case a == "-V" || a == "--version":
 			version = true
-		case strings.HasPrefix(a, "--lang="):
-			lang = strings.TrimPrefix(a, "--lang=")
-		case a == "--lang":
-			if i+1 == len(args) {
-				return usageError(stderr, "--lang needs a value")
-			}
-			i++
-			lang = args[i]
 		case strings.HasPrefix(a, "-") && a != "-":
 			return usageError(stderr, "unknown flag: "+a)
 		default:
@@ -92,6 +100,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case version:
 		fmt.Fprint(stdout, versionText())
 		return 0
+	case timing && styled:
+		return usageError(stderr, "--style colours the source, which --time does not")
+	}
+	style := styles.Registry[strings.ToLower(styleName)]
+	if style == nil {
+		return fail(stderr, syscall.ENOENT, "no style named "+styleName+"; chroma's styles are "+strings.Join(styles.Names(), ", "))
 	}
 	// huvu would wait on a terminal for input never meant for it.
 	if isTerminal(stdin) {
@@ -106,7 +120,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if timing {
 			err = timeLexers(stdout, l, string(src))
 		} else {
-			err = colour(stdout, l, string(src), isTerminal(stdout))
+			err = colour(stdout, l, style, string(src), isTerminal(stdout))
 		}
 	}
 	var f *fault
@@ -135,15 +149,13 @@ func lexerFor(lang, src string) (chroma.Lexer, error) {
 	return nil, &fault{syscall.EINVAL, "cannot tell the language of the source; give --lang"}
 }
 
-// colour writes src in 256 colours, in chroma's monokai style. With
-// paint it also lays the style's background under every line, to the
-// terminal's right edge.
-func colour(w io.Writer, l chroma.Lexer, src string, paint bool) error {
+// colour writes src in 256 colours, in style. With paint it also lays
+// the style's background under every line, to the terminal's right edge.
+func colour(w io.Writer, l chroma.Lexer, style *chroma.Style, src string, paint bool) error {
 	it, err := hueview.Lexer(l).Tokenise(nil, src)
 	if err != nil {
 		return err
 	}
-	style := styles.Get("monokai")
 	bw := bufio.NewWriter(w)
 	if !paint {
 		if err := formatters.TTY256.Format(bw, style, it); err != nil {
