@@ -9,7 +9,7 @@ import (
 	"github.com/alecthomas/chroma/v2"
 )
 
-// The program's own lexers keep every byte of the source, in order, and
+// hueview's lexers keep every byte of the source, in order, and
 // never panic, whatever the source. Run each with go test -fuzz, eg
 // go test -run '^$' -fuzz '^FuzzShTokens$' -fuzztime 60s .
 func fuzzLexer(f *testing.F, lex func(string) []chroma.Token, seeds ...string) {

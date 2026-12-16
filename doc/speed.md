@@ -1,0 +1,29 @@
+# Languages and speed
+
+Lexing time in µs a line, measured in dirview:
+
+| Language | hueview | chroma |
+|---|---|---|
+| Go | 0.2 | 37 |
+| Python | 0.7 | 68 |
+| JavaScript | 1.0 | 32 |
+| TypeScript | 0.9 | 21 |
+| C | 0.9 | 37 |
+| JSON | 0.3 | 9 |
+| Rust | 0.7 | 58 |
+| Java | 1.6 | 48 |
+| CSS | 1.2 | 66 |
+| YAML | 0.6 | 23 |
+| Ruby | 0.6 | 38 |
+| PHP | 0.5 | 18 |
+| C# | 0.6 | 17 |
+| Kotlin | 1.2 | 31 |
+| Nix | 2.5 | 45 |
+| TOML | 0.2 | 5 |
+| Make | 1.6 | 42 |
+| Lua | 0.5 | 19 |
+| HTML | 0.1 | 2 |
+
+Shell, C++, MySQL and Dockerfile have lexers too, not yet timed. The Go, Python and JavaScript figures come from one file each: server.go, argparse.py and jquery.js.
+
+Each lexer but Go's follows chroma's rule file for its language, quirks included; Go's uses the standard library's scanner and types its tokens as chroma does. A check of all but Go's over 466 MB of code, in dirview on 2026-12-09, found no byte whose highlight class differs from chroma's. The check groups chroma's token types into the classes dirview colours, about 20, so two token types in one class can still differ.

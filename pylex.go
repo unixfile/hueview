@@ -476,7 +476,7 @@ func pyEscape(s string, i int) int {
 }
 
 // str lexes a string whose prefix runs from i to q, where its quote is.
-// Every part is a string to the stylesheet except escapes, which an
+// Every part is a string token except escapes, which an
 // f-string's {{ and }} count among, and an f-string's expressions.
 func (p *pyLex) str(i, q int) int {
 	s := p.src

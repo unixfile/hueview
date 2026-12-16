@@ -9,11 +9,12 @@ import (
 	"github.com/alecthomas/chroma/v2/lexers"
 )
 
-// ownLexers lexes the languages whose chroma lexers are too slow for the
-// page budget, with hand-written lexers that type tokens as chroma's do,
-// so the colours stay the same. Chroma lexes them at 2 to 66 µs a line,
-// the own lexers at 0.1 to 2.5, as doc/code-pages.md lists.
+// ownLexers holds a lexer of hueview's own for each chroma lexer it
+// replaces. Each types tokens as chroma's does, so the colours stay the
+// same. Chroma lexes these languages at 2 to 66 µs a line, the own
+// lexers at 0.1 to 2.5.
 var ownLexers = map[chroma.Lexer]func(string) []chroma.Token{
+	lexers.Go:                goTokens,
 	lexers.Get("python"):     pyTokens,
 	lexers.Get("javascript"): jsTokens,
 	lexers.Get("bash"):       shTokens,

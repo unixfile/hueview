@@ -8,7 +8,7 @@ import (
 	"github.com/alecthomas/chroma/v2/lexers"
 )
 
-// A $ before a double quote, bash's translated string, stays on the page
+// A $ before a double quote, bash's translated string, stays in the tokens
 // and colours as chroma colours it, whether the string holds a $ or is
 // left open at the end of the file.
 func TestShTranslatedString(t *testing.T) {

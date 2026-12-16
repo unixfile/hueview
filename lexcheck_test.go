@@ -12,10 +12,10 @@ import (
 	"github.com/alecthomas/chroma/v2"
 )
 
-// TestOwnLexersMatchChroma compares the program's own lexers with
-// chroma's, byte by byte, by the class each byte gets on a page.
-// DRVU_LEXCHECK names the files and directories to compare, eg
-// DRVU_LEXCHECK=/usr/lib/python3.11; without it the test is skipped. It
+// TestOwnLexersMatchChroma compares hueview's lexers with
+// chroma's, byte by byte, by the class each byte gets on a dirview page.
+// HUEVIEW_LEXCHECK names the files and directories to compare, eg
+// HUEVIEW_LEXCHECK=/usr/lib/python3.11; without it the test is skipped. It
 // reports the share of bytes that differ per language, the files with the
 // most of them and the first lines that differ in each language.
 func TestOwnLexersMatchChroma(t *testing.T) {
@@ -179,9 +179,9 @@ func TestOwnLexersSamples(t *testing.T) {
 
 // The JSON lexer reads a long run of letters outside a string in linear
 // time. It once read the rest of the run again at each letter, so 64 KB
-// of "0x" took 9.6 s and the 1 MB a code page allows would take most of
-// an hour; fixed, 1 MB takes about 0.1 s. The bound leaves room for a
-// slow machine and the race detector.
+// of "0x" took 9.6 s and the 1 MB dirview allows a code page would take
+// most of an hour; fixed, 1 MB takes about 0.1 s. The bound leaves room
+// for a slow machine and the race detector.
 func TestJSONLexesALongWordInLinearTime(t *testing.T) {
 	src := strings.Repeat("0x", maxCode/2)
 	start := time.Now()
