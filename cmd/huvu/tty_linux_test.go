@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/styles"
 )
 
@@ -164,8 +165,8 @@ func TestTerminalMode(t *testing.T) {
 
 func TestDefaultStyleFollowsTerminal(t *testing.T) {
 	defer func(p string) { ttyPath = p }(ttyPath)
-	light := bgEscape(styles.Get("monokailight"))
-	dark := bgEscape(styles.Get("monokai"))
+	light := sgr(formatters.TTY256, "bg:"+styles.Get("monokailight").Get(chroma.Background).Background.String(), true)
+	dark := sgr(formatters.TTY256, "bg:"+styles.Get("monokai").Get(chroma.Background).Background.String(), true)
 	for _, tc := range []struct {
 		name  string
 		args  []string

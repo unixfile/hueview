@@ -20,20 +20,22 @@ import (
 
 // usage is docopt; TestUsageIsDocopt checks it with docopt-ng.
 const usage = `Usage:
-  huvu [--lang=LANG] [--style=NAME] [--] [FILE...]
+  huvu [--lang=LANG] [--style=NAME] [--numbers] [--] [FILE...]
   huvu (-t | --time) [--lang=LANG] [--] [FILE]
   huvu -h | --help
   huvu -V | --version
 
-Without FILE, huvu reads the source on stdin.
+Without FILE, huvu reads the source on stdin. Colours are 24-bit when
+COLORTERM is truecolor or 24bit, else 256.
 
 Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
                  go, python or main.go; without it, the file's name picks
-                 it, or chroma guesses from the source
+                 it, then a #! line, then chroma's guess from the source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
                  dracula or solarized-light; without it, monokai, or
                  monokailight on a terminal whose background is light
+  --numbers      number the lines
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -46,6 +48,9 @@ Options:
 var budget = time.Second
 
 const maxRuns = 1000
+
+// getenv reads the environment; tests replace it.
+var getenv = os.Getenv
 
 type fault struct {
 	code syscall.Errno
@@ -60,7 +65,7 @@ func main() {
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	lang, styleName := "", "monokai"
-	var timing, help, version, styled bool
+	var timing, help, version, styled, numbers bool
 	var files []string
 	values := map[string]*string{"--lang": &lang, "--style": &styleName}
 	for i := 0; i < len(args); i++ {
@@ -82,6 +87,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		case a == "--":
 			files = append(files, args[i+1:]...)
 			i = len(args)
+		case a == "--numbers":
+			numbers = true
 		case a == "-t" || a == "--time":
 			timing = true
 		case a == "-h" || a == "--help":
@@ -103,6 +110,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case timing && styled:
 		return usageError(stderr, "--style colours the source, which --time does not")
+	case timing && numbers:
+		return usageError(stderr, "--numbers numbers the coloured lines, which --time does not write")
 	case timing && len(files) > 1:
 		return usageError(stderr, "--time takes one FILE")
 	}
@@ -114,8 +123,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(files) == 0 && isTerminal(stdin) {
 		return usageError(stderr, "no source: give a FILE or pipe one in, eg huvu main.go")
 	}
-	paint := !timing && isTerminal(stdout)
-	if paint && !styled {
+	colourterm := getenv("COLORTERM")
+	o := look{
+		truecolor: colourterm == "truecolor" || colourterm == "24bit",
+		paint:     !timing && isTerminal(stdout),
+		numbers:   numbers,
+	}
+	if o.paint && !styled {
 		style = defaultStyle()
 	}
 	sources := files
@@ -124,7 +138,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	code := 0
 	for _, name := range sources {
-		if c := one(stdin, stdout, stderr, name, lang, style, timing, paint); code == 0 {
+		if c := one(stdin, stdout, stderr, name, lang, style, timing, o); code == 0 {
 			code = c
 		}
 	}
@@ -133,7 +147,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // one colours or times the file name, or stdin when name is "", and
 // returns its exit code.
-func one(stdin io.Reader, stdout, stderr io.Writer, name, lang string, style *chroma.Style, timing, paint bool) int {
+func one(stdin io.Reader, stdout, stderr io.Writer, name, lang string, style *chroma.Style, timing bool, o look) int {
 	var src []byte
 	var err error
 	if name == "" {
@@ -157,7 +171,7 @@ func one(stdin io.Reader, stdout, stderr io.Writer, name, lang string, style *ch
 		if timing {
 			err = timeLexers(stdout, l, string(src))
 		} else {
-			err = colour(stdout, l, style, string(src), paint)
+			err = colour(stdout, l, style, string(src), o)
 		}
 	}
 	if f, ok := errors.AsType[*fault](err); ok {
@@ -171,10 +185,7 @@ func one(stdin io.Reader, stdout, stderr io.Writer, name, lang string, style *ch
 
 // timeLexers prints the fastest time a line of hueview and of chroma.
 func timeLexers(w io.Writer, l chroma.Lexer, src string) error {
-	lines := strings.Count(src, "\n")
-	if src != "" && !strings.HasSuffix(src, "\n") {
-		lines++
-	}
+	lines := lineCount(src)
 	if lines == 0 {
 		return &fault{syscall.ENODATA, "no source to time"}
 	}

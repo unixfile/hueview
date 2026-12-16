@@ -2,7 +2,9 @@ package main
 
 import (
 	"bufio"
+	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/alecthomas/chroma/v2"
@@ -10,26 +12,77 @@ import (
 	"github.com/unixfile/hueview"
 )
 
-// colour writes src in 256 colours, in style. With paint it also lays
-// the style's background under every line, to the terminal's right edge.
-func colour(w io.Writer, l chroma.Lexer, style *chroma.Style, src string, paint bool) error {
+// look is how colour lays out the source beyond the style's colours.
+type look struct {
+	truecolor bool // 24-bit colours rather than 256
+	paint     bool // the style's background under every line
+	numbers   bool // line numbers in the margin
+}
+
+// formatter is chroma's terminal formatter for 24-bit or 256 colours.
+func (o look) formatter() chroma.Formatter {
+	if o.truecolor {
+		return formatters.TTY16m
+	}
+	return formatters.TTY256
+}
+
+// colour writes src in style, as o lays it out.
+func colour(w io.Writer, l chroma.Lexer, style *chroma.Style, src string, o look) error {
 	it, err := hueview.Lexer(l).Tokenise(nil, src)
 	if err != nil {
 		return err
 	}
+	f := o.formatter()
 	bw := bufio.NewWriter(w)
-	if !paint {
-		if err := formatters.TTY256.Format(bw, style, it); err != nil {
+	if !o.paint && !o.numbers {
+		if err := f.Format(bw, style, it); err != nil {
 			return err
 		}
 		return bw.Flush()
 	}
 	var out strings.Builder
-	if err := formatters.TTY256.Format(&out, style, it); err != nil {
+	if err := f.Format(&out, style, it); err != nil {
 		return err
 	}
-	writePainted(bw, out.String(), bgEscape(style))
+	var d decor
+	if bg := style.Get(chroma.Background).Background; o.paint {
+		d.bg = sgr(f, "bg:"+bg.String(), bg.IsSet())
+	}
+	if c := style.Get(chroma.LineNumbers).Colour; o.numbers {
+		d.width = len(strconv.Itoa(lineCount(src)))
+		d.number = sgr(f, c.String(), c.IsSet())
+	}
+	d.write(bw, out.String())
 	return bw.Flush()
+}
+
+// lineCount counts the lines of src, the last one with or without its
+// newline.
+func lineCount(src string) int {
+	n := strings.Count(src, "\n")
+	if src != "" && !strings.HasSuffix(src, "\n") {
+		n++
+	}
+	return n
+}
+
+// sgr is the escape f writes for a style entry, eg "bg:#272822", so huvu
+// maps colours as chroma maps the source's; it is "" unless set.
+func sgr(f chroma.Formatter, entry string, set bool) string {
+	if !set {
+		return ""
+	}
+	s, err := chroma.NewStyle("huvu", chroma.StyleEntries{chroma.Text: entry})
+	if err != nil {
+		return ""
+	}
+	var b strings.Builder
+	if f.Format(&b, s, chroma.Literator(chroma.Token{Type: chroma.Text, Value: "x"})) != nil {
+		return ""
+	}
+	esc, _, _ := strings.Cut(b.String(), "x")
+	return esc
 }
 
 const (
@@ -38,39 +91,30 @@ const (
 	clearEOL = "\033[K"
 )
 
-// bgEscape is the escape that sets style's background, mapped to 256
-// colours as chroma maps the foregrounds, or "" when style has none.
-func bgEscape(style *chroma.Style) string {
-	bg := style.Get(chroma.Background).Background
-	if !bg.IsSet() {
-		return ""
-	}
-	s, err := chroma.NewStyle("bg", chroma.StyleEntries{chroma.Text: "bg:" + bg.String()})
-	if err != nil {
-		return ""
-	}
-	var b strings.Builder
-	if formatters.TTY256.Format(&b, s, chroma.Literator(chroma.Token{Type: chroma.Text, Value: "x"})) != nil {
-		return ""
-	}
-	esc, _, _ := strings.Cut(b.String(), "x")
-	return esc
+// decor adds to chroma's terminal output what chroma's formatters lack:
+// a background under every line and line numbers.
+type decor struct {
+	bg     string // the background's escape; "" leaves the terminal's
+	number string // the line numbers' escape
+	width  int    // the line numbers' width; 0 writes none
 }
 
-// writePainted writes chroma's terminal output s with the background bg
-// set again after each reset, since chroma resets after every token, and
-// each line cleared to the right edge in it. Tabs become spaces to the
-// next stop of eight columns, because a tab moves the cursor without
-// painting the cells it passes. A trailing newline follows the final
-// reset, so the background stays off the line below.
-func writePainted(w *bufio.Writer, s, bg string) {
-	if s == "" || bg == "" {
-		w.WriteString(s)
+// write writes chroma's terminal output s with the background bg set
+// again after each reset, since chroma resets after every token, and
+// each line cleared to the right edge in it, and with each line's number
+// before it. Tabs become spaces to the next stop of eight columns,
+// counted from the code's first column: a tab moves the cursor without
+// painting the cells it passes, and a margin would shift its stops. A
+// trailing newline follows the final reset, so the background stays off
+// the line below.
+func (d decor) write(w *bufio.Writer, s string) {
+	if s == "" {
 		return
 	}
 	body, nl := strings.CutSuffix(s, "\n")
-	w.WriteString(bg)
-	col := 0
+	w.WriteString(d.bg)
+	line, col := 1, 0
+	d.margin(w, line)
 	for i := 0; i < len(body); i++ {
 		switch c := body[i]; {
 		case c == '\033' && i+1 < len(body) && body[i+1] == '[':
@@ -81,7 +125,7 @@ func writePainted(w *bufio.Writer, s, bg string) {
 			seq := body[i:min(j+1, len(body))]
 			w.WriteString(seq)
 			if seq == reset {
-				w.WriteString(bg)
+				w.WriteString(d.bg)
 			}
 			i = j
 		case c == '\t':
@@ -89,8 +133,12 @@ func writePainted(w *bufio.Writer, s, bg string) {
 			w.WriteString("        "[:n])
 			col += n
 		case c == '\n':
-			w.WriteString(clearEOL + "\n")
-			col = 0
+			if d.bg != "" {
+				w.WriteString(clearEOL)
+			}
+			w.WriteByte('\n')
+			line, col = line+1, 0
+			d.margin(w, line)
 		default:
 			w.WriteByte(c)
 			if c&0xc0 != 0x80 {
@@ -98,8 +146,18 @@ func writePainted(w *bufio.Writer, s, bg string) {
 			}
 		}
 	}
-	w.WriteString(clearEOL + reset)
+	if d.bg != "" {
+		w.WriteString(clearEOL + reset)
+	}
 	if nl {
 		w.WriteByte('\n')
 	}
+}
+
+// margin writes line's number, right-aligned, and two spaces.
+func (d decor) margin(w *bufio.Writer, line int) {
+	if d.width == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%s%*d%s%s  ", d.number, d.width, line, reset, d.bg)
 }

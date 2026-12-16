@@ -42,20 +42,22 @@ return html.New().Format(w, styles.Get("github"), it)
 
 ```
 Usage:
-  huvu [--lang=LANG] [--style=NAME] [--] [FILE...]
+  huvu [--lang=LANG] [--style=NAME] [--numbers] [--] [FILE...]
   huvu (-t | --time) [--lang=LANG] [--] [FILE]
   huvu -h | --help
   huvu -V | --version
 
-Without FILE, huvu reads the source on stdin.
+Without FILE, huvu reads the source on stdin. Colours are 24-bit when
+COLORTERM is truecolor or 24bit, else 256.
 
 Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
                  go, python or main.go; without it, the file's name picks
-                 it, or chroma guesses from the source
+                 it, then a #! line, then chroma's guess from the source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
                  dracula or solarized-light; without it, monokai, or
                  monokailight on a terminal whose background is light
+  --numbers      number the lines
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -64,7 +66,7 @@ Options:
 
 ```
 huvu main.go
-huvu *.go | less -R
+huvu --numbers *.go | less -R
 huvu --time main.go
 git show HEAD:main.go | huvu --lang=go
 ```
@@ -80,7 +82,7 @@ own yes
 speedup 94.9
 ```
 
-`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours, in chroma's monokai style unless `--style` names another of chroma's 74. Without `--style`, huvu asks the terminal for its background colour and takes monokailight when it is light; a terminal that does not answer gets monokai. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
+`--numbers` puts each line's number in a margin, in the colour chroma gives the style's line numbers; tabs then become spaces, so indentation keeps its stops. `own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours are 24-bit where `COLORTERM` says the terminal takes them, else 256, in chroma's monokai style unless `--style` names another of chroma's 74. Without `--style`, huvu asks the terminal for its background colour and takes monokailight when it is light; a terminal that does not answer gets monokai. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
 
 ## Docs
 

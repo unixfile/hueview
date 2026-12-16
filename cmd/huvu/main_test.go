@@ -12,11 +12,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/formatters"
 	"github.com/alecthomas/chroma/v2/styles"
 )
 
 // The tests ask no real terminal for its background.
-func init() { budget, ttyPath = time.Millisecond, "/nonexistent/tty" }
+func init() {
+	budget, ttyPath = time.Millisecond, "/nonexistent/tty"
+	getenv = func(string) string { return "" }
+}
 
 func huvu(t *testing.T, stdin string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
@@ -147,7 +152,7 @@ func TestUsageIsDocopt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(uv, "run", "--quiet", "--script", "testdata/docopt-check.py", path)
-	cmd.Stdin = strings.NewReader("\n--lang=go\nmain.go\na.go b.py\n--style=monokai -- -x.go\n--time main.go\n--style=dracula --lang=go\n--style dracula\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
+	cmd.Stdin = strings.NewReader("\n--lang=go\n--numbers a.go\n--style=dracula --numbers --lang=go -- a.go\nmain.go\na.go b.py\n--style=monokai -- -x.go\n--time main.go\n--style=dracula --lang=go\n--style dracula\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	switch {
@@ -159,7 +164,7 @@ func TestUsageIsDocopt(t *testing.T) {
 	}
 }
 
-func TestWritePainted(t *testing.T) {
+func TestDecorPaints(t *testing.T) {
 	const bg, kw = "\033[48;5;235m", "\033[38;5;81m"
 	for _, tc := range []struct{ in, want string }{
 		{"", ""},
@@ -171,17 +176,25 @@ func TestWritePainted(t *testing.T) {
 	} {
 		var b strings.Builder
 		w := bufio.NewWriter(&b)
-		writePainted(w, tc.in, bg)
+		decor{bg: bg}.write(w, tc.in)
 		w.Flush()
 		if b.String() != tc.want {
-			t.Errorf("writePainted(%q)\n got %q\nwant %q", tc.in, b.String(), tc.want)
+			t.Errorf("write(%q)\n got %q\nwant %q", tc.in, b.String(), tc.want)
 		}
 	}
 }
 
 func TestBgEscape(t *testing.T) {
-	if got := bgEscape(styles.Get("monokai")); got != "\033[48;5;235m" {
-		t.Errorf("monokai: %q", got)
+	for _, tc := range []struct {
+		f    chroma.Formatter
+		want string
+	}{{formatters.TTY256, "\033[48;5;235m"}, {formatters.TTY16m, "\033[48;2;39;40;34m"}} {
+		if got := sgr(tc.f, "bg:#272822", true); got != tc.want {
+			t.Errorf("sgr = %q, want %q", got, tc.want)
+		}
+	}
+	if got := sgr(formatters.TTY256, "bg:#272822", false); got != "" {
+		t.Errorf("sgr of an unset colour = %q", got)
 	}
 }
 
@@ -288,5 +301,114 @@ func TestTimeFile(t *testing.T) {
 	code, out, errOut := huvu(t, "", "--time", dir+"/a.go")
 	if code != 0 || errOut != "" || !strings.Contains(out, "lang Go\nlines 3\nown yes\n") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+func TestDecorNumbers(t *testing.T) {
+	const n, bg = "\033[38;5;242m", "\033[48;5;235m"
+	for _, tc := range []struct {
+		d       decor
+		in, out string
+	}{
+		{decor{number: n, width: 1}, "a\nb\n", n + "1" + reset + "  a\n" + n + "2" + reset + "  b\n"},
+		{decor{number: n, width: 2}, "a", n + " 1" + reset + "  a"},
+		{decor{number: n, width: 1}, "\tx\n", n + "1" + reset + "  " + "        x\n"},
+		{decor{bg: bg, number: n, width: 1}, "a\n", bg + n + "1" + reset + bg + "  a" + clearEOL + reset + "\n"},
+	} {
+		var b strings.Builder
+		w := bufio.NewWriter(&b)
+		tc.d.write(w, tc.in)
+		w.Flush()
+		if b.String() != tc.out {
+			t.Errorf("%+v.write(%q)\n got %q\nwant %q", tc.d, tc.in, b.String(), tc.out)
+		}
+	}
+}
+
+func TestNumbers(t *testing.T) {
+	src := strings.Repeat("x := 1\n", 10)
+	code, out, errOut := huvu(t, src, "--lang=go", "--numbers")
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	lines := strings.Split(ansi.ReplaceAllString(out, ""), "\n")
+	if lines[0] != " 1  x := 1" || lines[9] != "10  x := 1" || lines[10] != "" || len(lines) != 11 {
+		t.Errorf("numbered lines %q", lines)
+	}
+	code, _, errOut = huvu(t, src, "-t", "--numbers", "--lang=go")
+	if code != 22 || !strings.HasPrefix(errOut, "E22: --numbers numbers the coloured lines, which --time does not write\n") {
+		t.Errorf("--numbers with -t: exit %d, stderr %q", code, errOut)
+	}
+}
+
+func TestNumberColourIsChromas(t *testing.T) {
+	// chroma makes a line number colour from the background for styles
+	// that set none, as monokai does not.
+	monokai := styles.Get("monokai")
+	c := monokai.Get(chroma.LineNumbers).Colour
+	_, out, _ := huvu(t, "x\n", "--lang=go", "--numbers")
+	if want := sgr(formatters.TTY256, c.String(), true); !c.IsSet() || !strings.HasPrefix(out, want+"1"+reset) {
+		t.Errorf("line number colour %v: output %q", c, out)
+	}
+}
+
+func TestTruecolor(t *testing.T) {
+	defer func(f func(string) string) { getenv = f }(getenv)
+	for _, tc := range []struct{ colorterm, want string }{
+		{"truecolor", "\033[38;2;"},
+		{"24bit", "\033[38;2;"},
+		{"", "\033[38;5;"},
+		{"yes", "\033[38;5;"},
+	} {
+		getenv = func(k string) string {
+			if k == "COLORTERM" {
+				return tc.colorterm
+			}
+			return ""
+		}
+		_, out, _ := huvu(t, "package main\n", "--lang=go")
+		if !strings.Contains(out, tc.want) {
+			t.Errorf("COLORTERM=%q: %q, want %q", tc.colorterm, out, tc.want)
+		}
+	}
+}
+
+func TestShebang(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"#!/usr/bin/env python3\nx = 1\n", "Python"},
+		{"#!/usr/bin/python3.11 -u\n", "Python"},
+		{"#!/usr/bin/env -S node --no-warnings\n", "JavaScript"},
+		{"#!/usr/bin/env FOO=1 ruby\n", "Ruby"},
+		{"#!/bin/dash\n", "Bash"},
+		{"#!/usr/bin/perl -w\n", "Perl"},
+		{"#! /usr/bin/env lua\n", "Lua"},
+		{"#!/usr/bin/env\n", ""},
+		{"#!\n", ""},
+		{"x = 1\n", ""},
+		{"#!/usr/bin/nosuchinterpreter\n", ""},
+	} {
+		got := ""
+		if l := shebangLexer(tc.src); l != nil {
+			got = l.Config().Name
+		}
+		if got != tc.want {
+			t.Errorf("shebangLexer(%q) = %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}
+
+func TestLexerOrder(t *testing.T) {
+	py := "#!/usr/bin/env python3\n"
+	for _, tc := range []struct{ lang, name, src, want string }{
+		{"", "x.rb", py, "Ruby"},
+		{"", "tool", py, "Python"},
+		{"", "", py, "Python"},
+		{"go", "x.rb", py, "Go"},
+		{"", "", "#!/bin/sh\n", "Bash"},
+	} {
+		l, err := lexerFor(tc.lang, tc.name, tc.src)
+		if err != nil || l.Config().Name != tc.want {
+			t.Errorf("lexerFor(%q, %q, %q) = %v, %v; want %s", tc.lang, tc.name, tc.src, l, err, tc.want)
+		}
 	}
 }
