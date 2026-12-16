@@ -9,8 +9,9 @@ import (
 	"unsafe"
 )
 
-// openPTY opens a pseudo-terminal and returns its terminal end.
-func openPTY(t *testing.T) *os.File {
+// openPTY opens a pseudo-terminal and returns its terminal end and its
+// controlling end, which reads what the terminal end is written.
+func openPTY(t *testing.T) (tty, ctl *os.File) {
 	t.Helper()
 	m, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
 	if err != nil {
@@ -32,11 +33,11 @@ func openPTY(t *testing.T) *os.File {
 		t.Skipf("no pseudo-terminal: %v", err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return s
+	return s, m
 }
 
 func TestTerminalStdinShowsUsage(t *testing.T) {
-	tty := openPTY(t)
+	tty, _ := openPTY(t)
 	for _, args := range [][]string{nil, {"--lang=go"}, {"-t"}} {
 		var out, errOut strings.Builder
 		code := run(args, tty, &out, &errOut)
@@ -60,5 +61,21 @@ func TestDevNullStdinIsEmptySource(t *testing.T) {
 	var out, errOut strings.Builder
 	if code := run([]string{"--lang=go"}, null, &out, &errOut); code != 0 || errOut.String() != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
+func TestTerminalStdoutPaintsBackground(t *testing.T) {
+	tty, ctl := openPTY(t)
+	var errOut strings.Builder
+	if code := run([]string{"--lang=go"}, strings.NewReader("package main\n"), tty, &errOut); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+	buf := make([]byte, 4096)
+	n, err := ctl.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := string(buf[:n]); !strings.Contains(out, "\033[48;5;235m") || !strings.Contains(out, clearEOL) {
+		t.Errorf("no background on a terminal: %q", out)
 	}
 }

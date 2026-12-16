@@ -73,7 +73,7 @@ own yes
 speedup 94.9
 ```
 
-`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours and chroma's monokai style.
+`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours and chroma's monokai style. On a terminal, huvu also paints monokai's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
 
 ## Docs
 

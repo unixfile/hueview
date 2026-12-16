@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/alecthomas/chroma/v2/styles"
 )
 
 func init() { budget = time.Millisecond }
@@ -153,5 +156,38 @@ func TestUsageIsDocopt(t *testing.T) {
 		t.Errorf("docopt-ng:\n%s", out)
 	default:
 		t.Skipf("uv could not run docopt-ng: %v\n%s", err, out)
+	}
+}
+
+func TestWritePainted(t *testing.T) {
+	const bg, kw = "\033[48;5;235m", "\033[38;5;81m"
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{kw + "func" + reset + "\n", bg + kw + "func" + reset + bg + clearEOL + reset + "\n"},
+		{"a\nb", bg + "a" + clearEOL + "\nb" + clearEOL + reset},
+		{"a\n\nb\n", bg + "a" + clearEOL + "\n" + clearEOL + "\nb" + clearEOL + reset + "\n"},
+		{kw + "package" + reset + "\tx\n", bg + kw + "package" + reset + bg + " x" + clearEOL + reset + "\n"},
+		{"\tx\té\ty", bg + "        x       é       y" + clearEOL + reset},
+	} {
+		var b strings.Builder
+		w := bufio.NewWriter(&b)
+		writePainted(w, tc.in, bg)
+		w.Flush()
+		if b.String() != tc.want {
+			t.Errorf("writePainted(%q)\n got %q\nwant %q", tc.in, b.String(), tc.want)
+		}
+	}
+}
+
+func TestBgEscape(t *testing.T) {
+	if got := bgEscape(styles.Get("monokai")); got != "\033[48;5;235m" {
+		t.Errorf("monokai: %q", got)
+	}
+}
+
+func TestColourPipedHasNoBackground(t *testing.T) {
+	_, out, _ := huvu(t, "package main\n", "--lang=go")
+	if strings.Contains(out, "\033[48;") || strings.Contains(out, clearEOL) {
+		t.Errorf("background in piped output %q", out)
 	}
 }
