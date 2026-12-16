@@ -6,7 +6,11 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"unsafe"
+
+	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/styles"
 )
 
 // openPTY opens a pseudo-terminal and returns its terminal end and its
@@ -18,15 +22,22 @@ func openPTY(t *testing.T) (tty, ctl *os.File) {
 		t.Skipf("no pseudo-terminal: %v", err)
 	}
 	t.Cleanup(func() { m.Close() })
+	// SyscallConn, not Fd, which would make m blocking and void its
+	// read deadlines.
+	conn, err := m.SyscallConn()
+	if err != nil {
+		t.Skipf("no pseudo-terminal: %v", err)
+	}
 	var n uint32
 	var unlock int32
-	for _, c := range []struct {
-		req uintptr
-		arg unsafe.Pointer
-	}{{syscall.TIOCSPTLCK, unsafe.Pointer(&unlock)}, {syscall.TIOCGPTN, unsafe.Pointer(&n)}} {
-		if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, m.Fd(), c.req, uintptr(c.arg)); e != 0 {
-			t.Skipf("no pseudo-terminal: %v", e)
+	var e syscall.Errno
+	conn.Control(func(fd uintptr) {
+		if _, _, e = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCSPTLCK, uintptr(unsafe.Pointer(&unlock))); e == 0 {
+			_, _, e = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCGPTN, uintptr(unsafe.Pointer(&n)))
 		}
+	})
+	if e != 0 {
+		t.Skipf("no pseudo-terminal: %v", e)
 	}
 	s, err := os.OpenFile(fmt.Sprintf("/dev/pts/%d", n), os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
@@ -77,5 +88,107 @@ func TestTerminalStdoutPaintsBackground(t *testing.T) {
 	}
 	if out := string(buf[:n]); !strings.Contains(out, "\033[48;5;235m") || !strings.Contains(out, clearEOL) {
 		t.Errorf("no background on a terminal: %q", out)
+	}
+}
+
+// answer reads what huvu writes to the terminal and answers bgQuery
+// with reply once it has seen it; done gives all huvu wrote.
+func answer(t *testing.T, ctl *os.File, reply string) (done func() string) {
+	t.Helper()
+	got := make(chan string)
+	go func() {
+		var all []byte
+		answered := false
+		buf := make([]byte, 4096)
+		for {
+			n, err := ctl.Read(buf)
+			all = append(all, buf[:n]...)
+			if !answered && strings.Contains(string(all), bgQuery) {
+				answered = true
+				ctl.WriteString(reply)
+			}
+			if err != nil {
+				got <- string(all)
+				return
+			}
+		}
+	}()
+	return func() string {
+		ctl.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+		return <-got
+	}
+}
+
+func termios(t *testing.T, f *os.File) syscall.Termios {
+	t.Helper()
+	var tio syscall.Termios
+	conn, err := f.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Control(func(fd uintptr) {
+		syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TCGETS, uintptr(unsafe.Pointer(&tio)))
+	})
+	return tio
+}
+
+func TestTerminalMode(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		mode        chroma.Mode
+		ok          bool
+	}{
+		{"dark", "\033]11;rgb:1e1e/1e1e/1e1e\033\\\033[?62;22c", chroma.Dark, true},
+		{"light", "\033]11;rgb:ffff/ffff/ffff\a\033[?62;22c", chroma.Light, true},
+		{"no background answer", "\033[?62;22c", 0, false},
+		{"no answer", "", 0, false},
+	} {
+		tty, ctl := openPTY(t)
+		before := termios(t, tty)
+		done := answer(t, ctl, tc.reply)
+		start := time.Now()
+		mode, ok := terminalMode(tty, 200*time.Millisecond)
+		took := time.Since(start)
+		done()
+		if mode != tc.mode || ok != tc.ok {
+			t.Errorf("%s: got %v, %v; want %v, %v", tc.name, mode, ok, tc.mode, tc.ok)
+		}
+		if tc.reply != "" && took > 100*time.Millisecond {
+			t.Errorf("%s: took %v, want no wait for the deadline", tc.name, took)
+		}
+		if after := termios(t, tty); after != before {
+			t.Errorf("%s: terminal settings not restored", tc.name)
+		}
+	}
+}
+
+func TestDefaultStyleFollowsTerminal(t *testing.T) {
+	defer func(p string) { ttyPath = p }(ttyPath)
+	light := bgEscape(styles.Get("monokailight"))
+	dark := bgEscape(styles.Get("monokai"))
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		reply string
+		want  string
+	}{
+		{"light terminal", []string{"--lang=go"}, "\033]11;rgb:ffff/ffff/ffff\a\033[?62c", light},
+		{"dark terminal", []string{"--lang=go"}, "\033]11;rgb:0000/0000/0000\a\033[?62c", dark},
+		{"silent terminal", []string{"--lang=go"}, "", dark},
+		{"--style wins", []string{"--lang=go", "--style=monokai"}, "\033]11;rgb:ffff/ffff/ffff\a\033[?62c", dark},
+	} {
+		tty, ctl := openPTY(t)
+		ttyPath = tty.Name()
+		bgWait = 50 * time.Millisecond
+		done := answer(t, ctl, tc.reply)
+		var errOut strings.Builder
+		code := run(tc.args, strings.NewReader("package main\n"), tty, &errOut)
+		out := done()
+		if code != 0 || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: exit %d, stderr %q, stdout %q, want background %q", tc.name, code, errOut.String(), out, tc.want)
+		}
+		if asked := strings.Contains(out, bgQuery); asked == (len(tc.args) > 1) {
+			t.Errorf("%s: asked the terminal: %v", tc.name, asked)
+		}
 	}
 }

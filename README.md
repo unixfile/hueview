@@ -52,7 +52,8 @@ Options:
                  go, python or main.go; without it, chroma guesses from the
                  source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
-                 dracula or solarized-light [default: monokai]
+                 dracula or solarized-light; without it, monokai, or
+                 monokailight on a terminal whose background is light
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -75,7 +76,7 @@ own yes
 speedup 94.9
 ```
 
-`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours, in chroma's monokai style unless `--style` names another of chroma's 74. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
+`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours, in chroma's monokai style unless `--style` names another of chroma's 74. Without `--style`, huvu asks the terminal for its background colour and takes monokailight when it is light; a terminal that does not answer gets monokai. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
 
 ## Docs
 

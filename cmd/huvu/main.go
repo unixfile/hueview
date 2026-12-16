@@ -32,7 +32,8 @@ Options:
                  go, python or main.go; without it, chroma guesses from the
                  source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
-                 dracula or solarized-light [default: monokai]
+                 dracula or solarized-light; without it, monokai, or
+                 monokailight on a terminal whose background is light
   -t, --time     lex the source with hueview and with chroma and print as
                  keyval the time each takes a line
   -h, --help     print this help
@@ -120,7 +121,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if timing {
 			err = timeLexers(stdout, l, string(src))
 		} else {
-			err = colour(stdout, l, style, string(src), isTerminal(stdout))
+			paint := isTerminal(stdout)
+			if paint && !styled {
+				style = defaultStyle()
+			}
+			err = colour(stdout, l, style, string(src), paint)
 		}
 	}
 	var f *fault

@@ -15,7 +15,8 @@ import (
 	"github.com/alecthomas/chroma/v2/styles"
 )
 
-func init() { budget = time.Millisecond }
+// The tests ask no real terminal for its background.
+func init() { budget, ttyPath = time.Millisecond, "/nonexistent/tty" }
 
 func huvu(t *testing.T, stdin string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
