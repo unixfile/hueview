@@ -44,6 +44,46 @@ func TestTokens(t *testing.T) {
 	}
 }
 
+// Spans gives each own lexer's tokens as spans that cover the source with
+// line ends as \n; JavaScript's added newline stays out of them. A
+// language without an own lexer gets no spans.
+func TestSpans(t *testing.T) {
+	for _, c := range []struct{ lang, code string }{
+		{"go", "package p\r\n\nfunc f() { _ = len(x) }\r\n"},
+		{"python", "def f(x):\r\n    return x  # c\r\n"},
+		{"javascript", "let r = /a/g; // no final newline"},
+		{"html", "<p>x</p><script>let y = 1</script>\n"},
+	} {
+		code := c.code
+		src, spans, ok := Spans(lexers.Get(c.lang), code)
+		if !ok {
+			t.Errorf("%s: no own lexer", c.lang)
+			continue
+		}
+		if want := ensureLF(code); src != want {
+			t.Errorf("%s: src %q, want %q", c.lang, src, want)
+		}
+		var toks []chroma.Token
+		at := 0
+		for _, sp := range spans {
+			if sp.Start != at || sp.End < sp.Start {
+				t.Fatalf("%s: span %v after offset %d", c.lang, sp, at)
+			}
+			toks = append(toks, chroma.Token{Type: sp.Type, Value: src[sp.Start:sp.End]})
+			at = sp.End
+		}
+		if at != len(src) {
+			t.Errorf("%s: spans end at %d of %d", c.lang, at, len(src))
+		}
+		if want := Tokens(lexers.Get(c.lang), code); !slices.Equal(toks, want) {
+			t.Errorf("%s: spans give %v, want Tokens' %v", c.lang, toks, want)
+		}
+	}
+	if src, spans, ok := Spans(lexers.Get("haskell"), "main = pure ()\n"); ok || src != "" || spans != nil {
+		t.Errorf("haskell: %q %v %v, want nothing", src, spans, ok)
+	}
+}
+
 // Lexer wraps chroma's lexer around the own one: chroma's config, the
 // own lexer's tokens, and chroma's own lexer for a state other than root.
 func TestLexer(t *testing.T) {

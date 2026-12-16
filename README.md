@@ -36,6 +36,18 @@ if err != nil {
 return html.New().Format(w, styles.Get("github"), it)
 ```
 
+`Spans` gives the own lexer's tokens as offsets into the source, so a program that writes its own HTML makes no token strings. It reports false for a language without an own lexer; `Tokens` then gives chroma's:
+
+```go
+src, spans, ok := hueview.Spans(lexers.Get("python"), code)
+if !ok {
+	return writeTokens(hueview.Tokens(lexers.Get("python"), code))
+}
+for _, sp := range spans {
+	write(sp.Type, src[sp.Start:sp.End])
+}
+```
+
 ### huvu
 
 `huvu` colours source files in the terminal, or times hueview against chroma on one. Without FILE it reads stdin; run with neither a FILE nor anything piped in, it prints the usage and exits with E22:

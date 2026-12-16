@@ -49,12 +49,12 @@ const (
 func (l *lex) clip(n int) {
 	for len(l.spans) > 0 {
 		sp := &l.spans[len(l.spans)-1]
-		if sp.from >= n {
+		if sp.Start >= n {
 			l.spans = l.spans[:len(l.spans)-1]
 			continue
 		}
-		if sp.to > n {
-			sp.to = n
+		if sp.End > n {
+			sp.End = n
 		}
 		break
 	}

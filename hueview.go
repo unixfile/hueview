@@ -13,13 +13,36 @@ import (
 // where hueview has none. Line ends come out as \n, as chroma gives them.
 func Tokens(l chroma.Lexer, code string) []chroma.Token {
 	if own := ownLexers[l]; own != nil {
-		return own(ensureLF(code))
+		x := own(ensureLF(code))
+		return x.tokens()
 	}
 	it, err := chroma.Coalesce(l).Tokenise(nil, code)
 	if err != nil {
 		return []chroma.Token{{Type: chroma.Text, Value: code}}
 	}
 	return it.Tokens()
+}
+
+// Span is a run of a source that one token type colours: the token
+// chroma.Token{Type: Type, Value: src[Start:End]}.
+type Span struct {
+	Type       chroma.TokenType
+	Start, End int
+}
+
+// Spans lexes code with hueview's lexer for chroma's lexer l, as Tokens
+// does, and returns the source it lexed, code with line ends as \n, and
+// the spans that cover it in order. It makes no strings, so a caller that
+// writes each span out, eg as HTML, saves what Tokens allocates. ok is
+// false where hueview has no lexer of its own for l; Spans then lexes
+// nothing, and Tokens is the way to chroma's lexer.
+func Spans(l chroma.Lexer, code string) (src string, spans []Span, ok bool) {
+	own := ownLexers[l]
+	if own == nil {
+		return "", nil, false
+	}
+	src = ensureLF(code)
+	return src, own(src).spans, true
 }
 
 // Lexer returns chroma's lexer l with hueview's lexer behind its
@@ -37,7 +60,7 @@ func Lexer(l chroma.Lexer) chroma.Lexer {
 // eg Config and AnalyseText, is chroma's.
 type lexer struct {
 	chroma.Lexer
-	own func(string) []chroma.Token
+	own func(string) lex
 }
 
 // Tokenise lexes text with the own lexer, which starts in the root
@@ -47,7 +70,8 @@ func (l *lexer) Tokenise(o *chroma.TokeniseOptions, text string) (chroma.Iterato
 	if o != nil && (o.State != "" && o.State != "root" || o.Nested || !o.EnsureLF && strings.Contains(text, "\r")) {
 		return l.Lexer.Tokenise(o, text)
 	}
-	return chroma.Literator(l.own(ensureLF(text))...), nil
+	x := l.own(ensureLF(text))
+	return chroma.Literator(x.tokens()...), nil
 }
 
 // SetRegistry and SetAnalyser keep the wrapper around chroma's lexer.

@@ -13,30 +13,30 @@ import (
 // replaces. Each types tokens as chroma's does, so the colours stay the
 // same. Chroma lexes these languages at 2 to 66 µs a line, the own
 // lexers at 0.1 to 2.5.
-var ownLexers = map[chroma.Lexer]func(string) []chroma.Token{
-	lexers.Go:                goTokens,
-	lexers.Get("python"):     pyTokens,
-	lexers.Get("javascript"): jsTokens,
-	lexers.Get("bash"):       shTokens,
-	lexers.Get("c"):          cTokens,
-	lexers.Get("cpp"):        cppTokens,
-	lexers.Get("typescript"): tsTokens,
-	lexers.Get("json"):       jsonTokens,
-	lexers.Get("rust"):       rustTokens,
-	lexers.Get("java"):       javaTokens,
-	lexers.Get("css"):        cssTokens,
-	lexers.Get("yaml"):       yamlTokens,
-	lexers.Get("ruby"):       rubyTokens,
-	lexers.Get("php"):        phpTokens,
-	lexers.Get("csharp"):     csTokens,
-	lexers.Get("kotlin"):     ktTokens,
-	lexers.Get("nix"):        nixTokens,
-	lexers.Get("makefile"):   makeTokens,
-	lexers.Get("toml"):       tomlTokens,
-	lexers.Get("docker"):     dockerTokens,
-	lexers.Get("lua"):        luaTokens,
-	lexers.Get("html"):       htmlTokens,
-	lexers.Get("mysql"):      mysqlTokens,
+var ownLexers = map[chroma.Lexer]func(string) lex{
+	lexers.Go:                goSpans,
+	lexers.Get("python"):     pySpans,
+	lexers.Get("javascript"): jsSpans,
+	lexers.Get("bash"):       shSpans,
+	lexers.Get("c"):          cSpans,
+	lexers.Get("cpp"):        cppSpans,
+	lexers.Get("typescript"): tsSpans,
+	lexers.Get("json"):       jsonSpans,
+	lexers.Get("rust"):       rustSpans,
+	lexers.Get("java"):       javaSpans,
+	lexers.Get("css"):        cssSpans,
+	lexers.Get("yaml"):       yamlSpans,
+	lexers.Get("ruby"):       rubySpans,
+	lexers.Get("php"):        phpSpans,
+	lexers.Get("csharp"):     csSpans,
+	lexers.Get("kotlin"):     ktSpans,
+	lexers.Get("nix"):        nixSpans,
+	lexers.Get("makefile"):   makeSpans,
+	lexers.Get("toml"):       tomlSpans,
+	lexers.Get("docker"):     dockerSpans,
+	lexers.Get("lua"):        luaSpans,
+	lexers.Get("html"):       htmlSpans,
+	lexers.Get("mysql"):      mysqlSpans,
 }
 
 // ensureLF turns \r\n and a lone \r into \n, as chroma does to every
@@ -52,35 +52,30 @@ func ensureLF(s string) string {
 // neighbours of one type; tokens slices the source once at the end.
 type lex struct {
 	src   string
-	spans []span
-}
-
-type span struct {
-	t        chroma.TokenType
-	from, to int
+	spans []Span
 }
 
 // newLex makes room for the spans up front: JavaScript runs about one
 // span to four bytes, Python and shell one to six or seven.
 func newLex(code string) lex {
-	return lex{src: code, spans: make([]span, 0, len(code)/4+16)}
+	return lex{src: code, spans: make([]Span, 0, len(code)/4+16)}
 }
 
 func (l *lex) emit(t chroma.TokenType, from, to int) {
 	if to <= from {
 		return
 	}
-	if n := len(l.spans); n > 0 && l.spans[n-1].t == t && l.spans[n-1].to == from {
-		l.spans[n-1].to = to
+	if n := len(l.spans); n > 0 && l.spans[n-1].Type == t && l.spans[n-1].End == from {
+		l.spans[n-1].End = to
 		return
 	}
-	l.spans = append(l.spans, span{t, from, to})
+	l.spans = append(l.spans, Span{t, from, to})
 }
 
 func (l *lex) tokens() []chroma.Token {
 	out := make([]chroma.Token, len(l.spans))
 	for i, sp := range l.spans {
-		out[i] = chroma.Token{Type: sp.t, Value: l.src[sp.from:sp.to]}
+		out[i] = chroma.Token{Type: sp.Type, Value: l.src[sp.Start:sp.End]}
 	}
 	return out
 }
@@ -244,6 +239,7 @@ func (w *wordSet) hash(s string) uint32 {
 
 // The lexers' token forms, for lexers that nest others and for tests.
 var (
+	goTokens     = tokensOf(goSpans)
 	pyTokens     = tokensOf(pySpans)
 	jsTokens     = tokensOf(jsSpans)
 	shTokens     = tokensOf(shSpans)

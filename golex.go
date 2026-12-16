@@ -8,10 +8,11 @@ import (
 	"github.com/alecthomas/chroma/v2"
 )
 
-// goTokens lexes Go with the standard library's scanner, about 150 times
+// goSpans lexes Go with the standard library's scanner, about 150 times
 // faster than chroma's regular expressions. It types tokens as chroma's Go
-// lexer does, so the colours stay the same.
-func goTokens(code string) []chroma.Token {
+// lexer does, so the colours stay the same. Unlike the other lexers it
+// keeps neighbours of one type apart, as chroma's Go lexer does.
+func goSpans(code string) lex {
 	src := []byte(code)
 	var s scanner.Scanner
 	file := token.NewFileSet().AddFile("", -1, len(src))
@@ -51,25 +52,25 @@ func goTokens(code string) []chroma.Token {
 	}
 
 	// Go source runs about one token to three bytes, spaces included.
-	out := make([]chroma.Token, 0, len(code)/3+16)
+	out := make([]Span, 0, len(code)/3+16)
 	last := 0
 	for l, ok := scan(); ok; {
 		next, more := scan()
 		if l.start >= last {
 			if l.start > last {
-				out = append(out, chroma.Token{Type: chroma.Text, Value: code[last:l.start]})
+				out = append(out, Span{chroma.Text, last, l.start})
 			}
 			paren := more && next.tok == token.LPAREN
 			tight := paren && next.start == l.end
-			out = append(out, chroma.Token{Type: goType(l.tok, l.lit, paren, tight), Value: l.lit})
+			out = append(out, Span{goType(l.tok, l.lit, paren, tight), l.start, l.end})
 			last = l.end
 		}
 		l, ok = next, more
 	}
 	if last < len(code) {
-		out = append(out, chroma.Token{Type: chroma.Text, Value: code[last:]})
+		out = append(out, Span{chroma.Text, last, len(code)})
 	}
-	return out
+	return lex{src: code, spans: out}
 }
 
 // rawEnd finds the end of a comment or raw string that starts at start.
