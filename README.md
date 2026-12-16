@@ -38,7 +38,7 @@ return html.New().Format(w, styles.Get("github"), it)
 
 ### huvu
 
-`huvu` colours the source on stdin in the terminal, or times hueview against chroma on it:
+`huvu` colours the source on stdin in the terminal, or times hueview against chroma on it. Run with a terminal on stdin, ie nothing piped or redirected, it prints the usage and exits with E22:
 
 ```
 Usage:

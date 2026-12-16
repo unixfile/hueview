@@ -93,6 +93,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, versionText())
 		return 0
 	}
+	if isTerminal(stdin) {
+		return usageError(stderr, "no source on stdin; huvu reads it from a pipe or a file, eg huvu --lang=main.go < main.go")
+	}
 	src, err := io.ReadAll(stdin)
 	if err != nil {
 		return fail(stderr, errnoOf(err), "cannot read stdin: "+err.Error())
@@ -204,6 +207,22 @@ func versionText() string {
 		}
 	}
 	return "url=" + url + "\nrev=" + rev + "\nversion=" + version + "\n"
+}
+
+// isTerminal reports whether r is a character device other than
+// /dev/null, eg a terminal, which huvu would wait on for input never
+// meant for it.
+func isTerminal(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(fi, null)
 }
 
 func usageError(stderr io.Writer, msg string) int {
