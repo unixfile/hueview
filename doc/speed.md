@@ -23,9 +23,12 @@ Lexing time in µs a line, measured in dirview:
 | Make | 1.6 | 42 |
 | Lua | 0.5 | 19 |
 | HTML | 0.1 | 2 |
+| Markdown | 0.8 | 140 |
 
-Shell, C++, MySQL and Dockerfile have lexers too, not yet timed. The Go, Python and JavaScript figures come from one file each: server.go, argparse.py and jquery.js.
+Shell, C++, MySQL and Dockerfile have lexers too, not yet timed. The Go, Python and JavaScript figures come from one file each: server.go, argparse.py and jquery.js. Markdown's come from `huvu --time` on one of Node's changelogs, CHANGELOG_V12.md, 6,456 lines.
 
 Each lexer but Go's follows chroma's rule file for its language, quirks included; Go's uses the standard library's scanner and types its tokens as chroma does. A check of all but Go's over 466 MB of code, in dirview on 2026-12-09, found no byte whose highlight class differs from chroma's. The check groups chroma's token types into the classes dirview colours, about 20, so two token types in one class can still differ.
 
 Go's lexer was checked on 2026-12-16 over Go's own source tree, 8,075 files and 84 MB. It matched chroma on all but 44,104 bytes, 0.05%, in 124 files. Two kinds differ. An octal number written `0o755` lexes as one number; chroma's rules predate that prefix and read `0` and the name `o755`. A template action inside a string, eg `{{.Name}}`, stays part of the string; chroma colours it as a template. The same run found no difference in the other languages it met: shell, C, C++, CSS, Dockerfile, HTML, JavaScript, JSON, Make, Python and YAML.
+
+Markdown's lexer was checked on 2026-12-16 over 2,876 files, 35 MB, by token type for Markdown's own types: headings, emphasis, strong, deleted text and entities. No byte differed from chroma. A fenced block goes to hueview's own lexer for its language where there is one, so Go's two departures show in a block marked go. Front matter whose lines end in a lone `\r` departs: hueview lexes it as YAML, as tree-sitter's Markdown grammar reads it, where chroma looks for front matter before it turns `\r` into `\n` and finds none.

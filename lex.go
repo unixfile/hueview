@@ -11,8 +11,9 @@ import (
 
 // ownLexers holds a lexer of hueview's own for each chroma lexer it
 // replaces. Each types tokens as chroma's does, so the colours stay the
-// same. Chroma lexes these languages at 2 to 66 µs a line, the own
-// lexers at 0.1 to 2.5.
+// same. Chroma lexes these languages at 2 to 140 µs a line, the own
+// lexers at 0.1 to 2.5. Markdown's lexer joins in mdlex.go's init,
+// since it looks lexers up here for fenced code.
 var ownLexers = map[chroma.Lexer]func(string) lex{
 	lexers.Go:                goSpans,
 	lexers.Get("python"):     pySpans,
@@ -262,6 +263,7 @@ var (
 	luaTokens    = tokensOf(luaSpans)
 	htmlTokens   = tokensOf(htmlSpans)
 	mysqlTokens  = tokensOf(mysqlSpans)
+	mdTokens     = tokensOf(mdSpans)
 )
 
 // tokensOf turns a lexer's spans into chroma's tokens.

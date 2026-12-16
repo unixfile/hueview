@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/lexers"
 )
 
 // hueview's lexers keep every byte of the source, in order, and
@@ -55,13 +56,18 @@ func FuzzCTokens(f *testing.F) {
 // byte gets the class chroma gives it. Run each with go test -fuzz, eg
 // go test -run '^$' -fuzz '^FuzzCChroma$' -fuzztime 60s .
 func fuzzChroma(f *testing.F, name string, seeds ...string) {
+	fuzzChromaExcept(f, name, nil, seeds...)
+}
+
+// fuzzChromaExcept is fuzzChroma that skips each source skip accepts.
+func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds ...string) {
 	lexer := codeLexer(name)
 	own := ownLexers[lexer]
 	for _, s := range seeds {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
-		if !utf8.ValidString(src) {
+		if !utf8.ValidString(src) || skip != nil && skip(src) {
 			return
 		}
 		start := time.Now()
@@ -247,4 +253,33 @@ func FuzzMySQLChroma(f *testing.F) {
 
 func FuzzMySQLTokens(f *testing.F) {
 	fuzzLexer(f, mysqlTokens, "select 1;\n", "/*", "'", "\xff")
+}
+
+// Go's lexer departs from chroma's, eg on a string left open, so a
+// fenced block in Go is left out of the comparison; FuzzGoTokens covers
+// it. So is front matter that ends its lines with a lone \r, a listed
+// departure that TestMarkdownLoneCRFrontMatter covers.
+func FuzzMarkdownChroma(f *testing.F) {
+	fuzzChromaExcept(f, "a.md", func(src string) bool { return mdFencesGo(src) || mdLoneCRFrontMatter(src) }, "---\ntitle: x\n---\n# Title\n## Sub\n<!-- c -->\n- [x] done *now*\n  * a **b** ~~c~~ `d`\n1. one [l](u) ![i](p)\n> q\ntext\n*e* @who #tag a\\*b\n```\nplain\n```\n```go\nfunc f() {}\n```\n```py\nx = 1\n```\n", "#\nx\n", "\n\n- a\n", "x\n*a* b", " **a**b**.", " ~~a\nb~~ ", "```md\n# x\n```\n", "```sql\n", "[a\nb](c\nd)", "-\u00a0x\n")
+}
+
+func FuzzMarkdownTokens(f *testing.F) {
+	fuzzLexer(f, mdTokens, "# x\n", "```go\n", "<!--", "---\n", " **", "\xff")
+}
+
+// mdFencesGo reports whether a line of src opens a fenced block whose
+// language chroma looks up as Go.
+func mdFencesGo(src string) bool {
+	for _, line := range strings.Split(src, "\n") {
+		if name, ok := strings.CutPrefix(line, "```"); ok && name != "" && lexers.Get(name) == lexers.Go {
+			return true
+		}
+	}
+	return false
+}
+
+// mdLoneCRFrontMatter reports whether src has front matter only when a
+// lone \r counts as a line end.
+func mdLoneCRFrontMatter(src string) bool {
+	return mdFrontMatter(ensureLF(src)) != mdFrontMatter(strings.ReplaceAll(src, "\r\n", "\n"))
 }

@@ -118,7 +118,7 @@ func classesOf(toks []chroma.Token, n int) []string {
 			// the second time as None; the own lexer keeps the text.
 			continue
 		}
-		c := pandocClass(tok.Type)
+		c := checkClass(tok.Type)
 		for range len(tok.Value) {
 			out = append(out, c)
 		}
@@ -127,6 +127,16 @@ func classesOf(toks []chroma.Token, n int) []string {
 		out = append(out, "")
 	}
 	return out[:n]
+}
+
+// checkClass is the class a byte's token gets in the checks: pandoc's,
+// except that Markdown's generic types and entities, which pandoc leaves
+// plain, keep their own.
+func checkClass(t chroma.TokenType) string {
+	if t.Category() == chroma.Generic || t == chroma.NameEntity {
+		return t.String()
+	}
+	return pandocClass(t)
 }
 
 // classLine shows a line's classes, one letter a byte, . for none.
@@ -144,7 +154,8 @@ func classLine(cs []string) string {
 
 var classLetters = map[string]string{"": ".", "kw": "k", "cn": "C", "op": "o", "co": "c", "pp": "p", "st": "s",
 	"sc": "e", "ch": "h", "do": "d", "dv": "n", "fl": "f", "bn": "b", "bu": "B", "fu": "F", "va": "v", "dt": "t",
-	"at": "a", "er": "E"}
+	"at": "a", "er": "E", "GenericHeading": "H", "GenericSubheading": "2", "GenericEmph": "i",
+	"GenericStrong": "*", "GenericDeleted": "x", "NameEntity": "&"}
 
 // The own lexers give every byte of these samples the class chroma gives
 // it; TestOwnLexersMatchChroma checks whole trees when asked.
@@ -164,6 +175,9 @@ func TestOwnLexersSamples(t *testing.T) {
 		{"a.c", "#include <stdio.h>\n  /* c */ #define X(a) \\\n  (a) // c\n#if 0\nskip\n#endif\nstatic int\nf(int a) {\n" +
 			"\tchar *s = L\"x\\n\\x41\\q\" \"y\";\n\treturn a ? b : 0x1FUL + 07 + 1.5e3f + .5 + 'c' + '\\012';\n}\n" +
 			"size_t g(void);\nint h(a)\nint a;\n{ out: goto out; }\n"},
+		{"a.md", "---\ntitle: x\n---\n# Title\n## Sub #\n#\nnext\n<!-- c\n-->\n- [x] done *now*\n  * a **b** ~~c~~ `d`\n" +
+			"1. one [l](u) ![i](p)\n> q *e*\ntext\n*e* @who #tag a\\*b\n```\nplain\n```\n```go\nfunc f() {}\n```\n" +
+			"```nosuchlang\nx\n```\n```nosuchlang\ny\n```\n```c\nint x;\n"},
 	} {
 		l := codeLexer(c.name)
 		it, err := chroma.Coalesce(l).Tokenise(nil, c.src)

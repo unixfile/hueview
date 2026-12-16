@@ -1,5 +1,5 @@
 // Package hueview lexes source code into chroma's tokens, typed as
-// chroma types them, 10 to 150 times faster for the languages it has a
+// chroma types them, 10 to 200 times faster for the languages it has a
 // lexer of its own for. Other languages go through chroma.
 package hueview
 
