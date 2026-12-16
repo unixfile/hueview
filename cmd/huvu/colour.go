@@ -14,9 +14,11 @@ import (
 
 // look is how colour lays out the source beyond the style's colours.
 type look struct {
-	truecolor bool // 24-bit colours rather than 256
-	paint     bool // the style's background under every line
-	numbers   bool // line numbers in the margin
+	truecolor bool   // 24-bit colours rather than 256
+	paint     bool   // the style's background under every line
+	numbers   bool   // line numbers in the margin
+	header    string // the file name to write before the source, or ""
+	gap       bool   // a blank line before the header
 }
 
 // formatter is chroma's terminal formatter for 24-bit or 256 colours.
@@ -35,6 +37,14 @@ func colour(w io.Writer, l chroma.Lexer, style *chroma.Style, src string, o look
 	}
 	f := o.formatter()
 	bw := bufio.NewWriter(w)
+	var bg string
+	if b := style.Get(chroma.Background).Background; o.paint {
+		bg = sgr(f, "bg:"+b.String(), b.IsSet())
+	}
+	numberColour := style.Get(chroma.LineNumbers).Colour
+	if o.header != "" {
+		header(bw, o, bg, sgr(f, numberColour.String(), numberColour.IsSet()))
+	}
 	if !o.paint && !o.numbers {
 		if err := f.Format(bw, style, it); err != nil {
 			return err
@@ -45,16 +55,27 @@ func colour(w io.Writer, l chroma.Lexer, style *chroma.Style, src string, o look
 	if err := f.Format(&out, style, it); err != nil {
 		return err
 	}
-	var d decor
-	if bg := style.Get(chroma.Background).Background; o.paint {
-		d.bg = sgr(f, "bg:"+bg.String(), bg.IsSet())
-	}
-	if c := style.Get(chroma.LineNumbers).Colour; o.numbers {
+	d := decor{bg: bg}
+	if o.numbers {
 		d.width = len(strconv.Itoa(lineCount(src)))
-		d.number = sgr(f, c.String(), c.IsSet())
+		d.number = sgr(f, numberColour.String(), numberColour.IsSet())
 	}
 	d.write(bw, out.String())
 	return bw.Flush()
+}
+
+// header writes the line ==> name <== in the colour fg, as head(1)
+// heads each of several files, after a blank line when o.gap is set; on
+// the background bg, when set, to the right edge.
+func header(w *bufio.Writer, o look, bg, fg string) {
+	end := reset + "\n"
+	if bg != "" {
+		end = clearEOL + end
+	}
+	if o.gap {
+		w.WriteString(bg + end)
+	}
+	w.WriteString(bg + fg + "==> " + o.header + " <==" + end)
 }
 
 // lineCount counts the lines of src, the last one with or without its

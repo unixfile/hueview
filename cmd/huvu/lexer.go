@@ -12,7 +12,7 @@ import (
 
 // lexerFor is chroma's lexer for lang; without lang, the one chroma
 // matches to the file name, then the one a #! line names, then the one
-// chroma's analysers pick for src.
+// chroma's analysers pick for src, else plain text.
 func lexerFor(lang, name, src string) (chroma.Lexer, error) {
 	if lang != "" {
 		if l := lexers.Get(lang); l != nil {
@@ -31,11 +31,7 @@ func lexerFor(lang, name, src string) (chroma.Lexer, error) {
 	if l := lexers.Analyse(src); l != nil {
 		return l, nil
 	}
-	what := "the source"
-	if name != "" {
-		what = name
-	}
-	return nil, &fault{syscall.EINVAL, "cannot tell the language of " + what + "; give --lang"}
+	return lexers.Fallback, nil
 }
 
 // interpreters names chroma's lexer for interpreters chroma does not

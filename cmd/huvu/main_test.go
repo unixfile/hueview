@@ -94,7 +94,6 @@ func TestErrors(t *testing.T) {
 		usageAfter bool
 	}{
 		{[]string{"--lang=nosuchlang"}, "x", 2, "E2: no lexer for nosuchlang\n", false},
-		{nil, "plain words", 22, "E22: cannot tell the language of the source; give --lang\n", false},
 		{[]string{"--colour"}, "", 22, "E22: unknown flag: --colour\n", true},
 		{[]string{"--lang"}, "", 22, "E22: --lang needs a value\n", true},
 		{[]string{"-t", "a.go", "b.go"}, "", 22, "E22: --time takes one FILE\n", true},
@@ -257,7 +256,8 @@ func TestFiles(t *testing.T) {
 		want string
 	}{
 		{[]string{dir + "/a.go"}, wantGo},
-		{[]string{dir + "/a.go", dir + "/b.py"}, wantGo + wantPy},
+		{[]string{dir + "/a.go", dir + "/b.py"}, head(dir+"/a.go") + wantGo + reset + "\n" + head(dir+"/b.py") + wantPy},
+		{[]string{dir + "/notes"}, ansiOf(t, "plain words\n", "plaintext")},
 		{[]string{"--lang=python", dir + "/b.py"}, wantPy},
 		{[]string{"--", dir + "/-x.go"}, wantGo},
 		{[]string{"--lang=go", dir + "/notes"}, ansiOf(t, "plain words\n", "go")},
@@ -267,6 +267,13 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%q: exit %d, stderr %q\n got %q\nwant %q", tc.args, code, errOut, out, tc.want)
 		}
 	}
+}
+
+// head is the line colour writes before a file of several, in monokai's
+// line number colour.
+func head(name string) string {
+	c := styles.Get("monokai").Get(chroma.LineNumbers).Colour
+	return sgr(formatters.TTY256, c.String(), c.IsSet()) + "==> " + name + " <==" + reset + "\n"
 }
 
 func ansiOf(t *testing.T, src, lang string) string {
@@ -284,9 +291,8 @@ func TestFileErrors(t *testing.T) {
 		code         int
 		stdout, msgs string
 	}{
-		{[]string{dir + "/missing.go", dir + "/a.go"}, 2, wantGo, "E2: cannot read " + dir + "/missing.go: no such file or directory\n"},
-		{[]string{dir, dir + "/a.go"}, 21, wantGo, "E21: cannot read " + dir + ": is a directory\n"},
-		{[]string{dir + "/notes"}, 22, "", "E22: cannot tell the language of " + dir + "/notes; give --lang\n"},
+		{[]string{dir + "/missing.go", dir + "/a.go"}, 2, head(dir+"/a.go") + wantGo, "E2: cannot read " + dir + "/missing.go: no such file or directory\n"},
+		{[]string{dir, dir + "/a.go"}, 21, head(dir+"/a.go") + wantGo, "E21: cannot read " + dir + ": is a directory\n"},
 		{[]string{"--", "-y"}, 2, "", "E2: cannot read -y: no such file or directory\n"},
 	} {
 		code, out, errOut := huvu(t, "", tc.args...)
@@ -405,10 +411,23 @@ func TestLexerOrder(t *testing.T) {
 		{"", "", py, "Python"},
 		{"go", "x.rb", py, "Go"},
 		{"", "", "#!/bin/sh\n", "Bash"},
+		{"", "", "plain words\n", "fallback"},
+		{"", "notes", "\x00\x01", "fallback"},
 	} {
 		l, err := lexerFor(tc.lang, tc.name, tc.src)
 		if err != nil || l.Config().Name != tc.want {
 			t.Errorf("lexerFor(%q, %q, %q) = %v, %v; want %s", tc.lang, tc.name, tc.src, l, err, tc.want)
 		}
+	}
+}
+
+func TestHeaderPaints(t *testing.T) {
+	var b strings.Builder
+	w := bufio.NewWriter(&b)
+	header(w, look{header: "a.go", gap: true}, "BG", "FG")
+	w.Flush()
+	want := "BG" + clearEOL + reset + "\n" + "BGFG==> a.go <==" + clearEOL + reset + "\n"
+	if b.String() != want {
+		t.Errorf("got %q, want %q", b.String(), want)
 	}
 }

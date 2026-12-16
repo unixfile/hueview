@@ -47,13 +47,15 @@ Usage:
   huvu -h | --help
   huvu -V | --version
 
-Without FILE, huvu reads the source on stdin. Colours are 24-bit when
+Without FILE, huvu reads the source on stdin. With more than one FILE,
+a line ==> FILE <== comes before each. Colours are 24-bit when
 COLORTERM is truecolor or 24bit, else 256.
 
 Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
                  go, python or main.go; without it, the file's name picks
-                 it, then a #! line, then chroma's guess from the source
+                 it, then a #! line, then chroma's guess from the source,
+                 else plain text
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
                  dracula or solarized-light; without it, monokai, or
                  monokailight on a terminal whose background is light
