@@ -241,3 +241,37 @@ func (w *wordSet) hash(s string) uint32 {
 	k := uint32(n) | uint32(s[0])<<8 | uint32(s[n/2])<<16 | uint32(s[n-1])<<24
 	return k * 0x9e3779b1 >> w.shift
 }
+
+// The lexers' token forms, for lexers that nest others and for tests.
+var (
+	pyTokens     = tokensOf(pySpans)
+	jsTokens     = tokensOf(jsSpans)
+	shTokens     = tokensOf(shSpans)
+	cTokens      = tokensOf(cSpans)
+	cppTokens    = tokensOf(cppSpans)
+	tsTokens     = tokensOf(tsSpans)
+	jsonTokens   = tokensOf(jsonSpans)
+	rustTokens   = tokensOf(rustSpans)
+	javaTokens   = tokensOf(javaSpans)
+	cssTokens    = tokensOf(cssSpans)
+	yamlTokens   = tokensOf(yamlSpans)
+	rubyTokens   = tokensOf(rubySpans)
+	phpTokens    = tokensOf(phpSpans)
+	csTokens     = tokensOf(csSpans)
+	ktTokens     = tokensOf(ktSpans)
+	nixTokens    = tokensOf(nixSpans)
+	makeTokens   = tokensOf(makeSpans)
+	tomlTokens   = tokensOf(tomlSpans)
+	dockerTokens = tokensOf(dockerSpans)
+	luaTokens    = tokensOf(luaSpans)
+	htmlTokens   = tokensOf(htmlSpans)
+	mysqlTokens  = tokensOf(mysqlSpans)
+)
+
+// tokensOf turns a lexer's spans into chroma's tokens.
+func tokensOf(spans func(string) lex) func(string) []chroma.Token {
+	return func(code string) []chroma.Token {
+		l := spans(code)
+		return l.tokens()
+	}
+}
