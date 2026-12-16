@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
@@ -22,15 +24,17 @@ import (
 
 // usage is docopt; TestUsageIsDocopt checks it with docopt-ng.
 const usage = `Usage:
-  huvu [--lang=LANG] [--style=NAME] < FILE
-  huvu (-t | --time) [--lang=LANG] < FILE
+  huvu [--lang=LANG] [--style=NAME] [--] [FILE...]
+  huvu (-t | --time) [--lang=LANG] [--] [FILE]
   huvu -h | --help
   huvu -V | --version
 
+Without FILE, huvu reads the source on stdin.
+
 Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
-                 go, python or main.go; without it, chroma guesses from the
-                 source
+                 go, python or main.go; without it, the file's name picks
+                 it, or chroma guesses from the source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
                  dracula or solarized-light; without it, monokai, or
                  monokailight on a terminal whose background is light
@@ -61,6 +65,7 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	lang, styleName := "", "monokai"
 	var timing, help, version, styled bool
+	var files []string
 	values := map[string]*string{"--lang": &lang, "--style": &styleName}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -79,9 +84,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		switch {
 		case a == "--":
-			if i+1 < len(args) {
-				return usageError(stderr, "unexpected argument: "+args[i+1]+"; huvu reads the source on stdin")
-			}
+			files = append(files, args[i+1:]...)
+			i = len(args)
 		case a == "-t" || a == "--time":
 			timing = true
 		case a == "-h" || a == "--help":
@@ -91,7 +95,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		case strings.HasPrefix(a, "-") && a != "-":
 			return usageError(stderr, "unknown flag: "+a)
 		default:
-			return usageError(stderr, "unexpected argument: "+a+"; huvu reads the source on stdin, eg huvu --lang="+a+" < "+a)
+			files = append(files, a)
 		}
 	}
 	switch {
@@ -103,55 +107,94 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case timing && styled:
 		return usageError(stderr, "--style colours the source, which --time does not")
+	case timing && len(files) > 1:
+		return usageError(stderr, "--time takes one FILE")
 	}
 	style := styles.Registry[strings.ToLower(styleName)]
 	if style == nil {
 		return fail(stderr, syscall.ENOENT, "no style named "+styleName+"; chroma's styles are "+strings.Join(styles.Names(), ", "))
 	}
 	// huvu would wait on a terminal for input never meant for it.
-	if isTerminal(stdin) {
-		return usageError(stderr, "no source on stdin; huvu reads it from a pipe or a file, eg huvu --lang=main.go < main.go")
+	if len(files) == 0 && isTerminal(stdin) {
+		return usageError(stderr, "no source: give a FILE or pipe one in, eg huvu main.go")
 	}
-	src, err := io.ReadAll(stdin)
+	paint := !timing && isTerminal(stdout)
+	if paint && !styled {
+		style = defaultStyle()
+	}
+	sources := files
+	if len(files) == 0 {
+		sources = []string{""}
+	}
+	code := 0
+	for _, name := range sources {
+		if c := one(stdin, stdout, stderr, name, lang, style, timing, paint); code == 0 {
+			code = c
+		}
+	}
+	return code
+}
+
+// one colours or times the file name, or stdin when name is "", and
+// returns its exit code.
+func one(stdin io.Reader, stdout, stderr io.Writer, name, lang string, style *chroma.Style, timing, paint bool) int {
+	var src []byte
+	var err error
+	if name == "" {
+		src, err = io.ReadAll(stdin)
+	} else {
+		src, err = os.ReadFile(name)
+	}
 	if err != nil {
-		return fail(stderr, errnoOf(err), "cannot read stdin: "+err.Error())
+		what := "stdin"
+		if name != "" {
+			what = name
+		}
+		msg := err.Error()
+		if pe, ok := errors.AsType[*fs.PathError](err); ok {
+			msg = pe.Err.Error()
+		}
+		return fail(stderr, errnoOf(err), "cannot read "+what+": "+msg)
 	}
-	l, err := lexerFor(lang, string(src))
+	l, err := lexerFor(lang, name, string(src))
 	if err == nil {
 		if timing {
 			err = timeLexers(stdout, l, string(src))
 		} else {
-			paint := isTerminal(stdout)
-			if paint && !styled {
-				style = defaultStyle()
-			}
 			err = colour(stdout, l, style, string(src), paint)
 		}
 	}
-	var f *fault
-	switch {
-	case err == nil:
-		return 0
-	case errors.As(err, &f):
+	if f, ok := errors.AsType[*fault](err); ok {
 		return fail(stderr, f.code, f.msg)
-	default:
+	}
+	if err != nil {
 		return fail(stderr, errnoOf(err), err.Error())
 	}
+	return 0
 }
 
-// lexerFor is chroma's lexer for lang, or the one chroma's analysers
-// pick for src when lang is "".
-func lexerFor(lang, src string) (chroma.Lexer, error) {
+// lexerFor is chroma's lexer for lang; without lang, the one chroma
+// matches to the file name, then the one its analysers pick for src.
+func lexerFor(lang, name, src string) (chroma.Lexer, error) {
 	if lang != "" {
 		if l := lexers.Get(lang); l != nil {
 			return l, nil
 		}
 		return nil, &fault{syscall.ENOENT, "no lexer for " + lang}
 	}
+	if name != "" {
+		if l := lexers.Match(filepath.Base(name)); l != nil {
+			return l, nil
+		}
+	}
 	if l := lexers.Analyse(src); l != nil {
 		return l, nil
 	}
-	return nil, &fault{syscall.EINVAL, "cannot tell the language of the source; give --lang"}
+	what := "the source"
+	if name != "" {
+		what = name
+	}
+	return nil, &fault{syscall.EINVAL, "cannot tell the language of " + what + "; give --lang"}
 }
 
 // colour writes src in 256 colours, in style. With paint it also lays
@@ -255,7 +298,7 @@ func timeLexers(w io.Writer, l chroma.Lexer, src string) error {
 		lines++
 	}
 	if lines == 0 {
-		return &fault{syscall.ENODATA, "no source on stdin to time"}
+		return &fault{syscall.ENODATA, "no source to time"}
 	}
 	own := hueview.Lexer(l) != l
 	chromaLex := func(s string) {

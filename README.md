@@ -38,19 +38,21 @@ return html.New().Format(w, styles.Get("github"), it)
 
 ### huvu
 
-`huvu` colours the source on stdin in the terminal, or times hueview against chroma on it. Run with a terminal on stdin, ie nothing piped or redirected, it prints the usage and exits with E22:
+`huvu` colours source files in the terminal, or times hueview against chroma on one. Without FILE it reads stdin; run with neither a FILE nor anything piped in, it prints the usage and exits with E22:
 
 ```
 Usage:
-  huvu [--lang=LANG] [--style=NAME] < FILE
-  huvu (-t | --time) [--lang=LANG] < FILE
+  huvu [--lang=LANG] [--style=NAME] [--] [FILE...]
+  huvu (-t | --time) [--lang=LANG] [--] [FILE]
   huvu -h | --help
   huvu -V | --version
 
+Without FILE, huvu reads the source on stdin.
+
 Options:
   --lang=LANG    the language: a name, alias or file name chroma knows, eg
-                 go, python or main.go; without it, chroma guesses from the
-                 source
+                 go, python or main.go; without it, the file's name picks
+                 it, or chroma guesses from the source
   --style=NAME   the colour scheme, one of chroma's styles, eg github-dark,
                  dracula or solarized-light; without it, monokai, or
                  monokailight on a terminal whose background is light
@@ -61,8 +63,10 @@ Options:
 ```
 
 ```
-huvu --lang=go < main.go | less -R
-huvu --time --lang=main.go < main.go
+huvu main.go
+huvu *.go | less -R
+huvu --time main.go
+git show HEAD:main.go | huvu --lang=go
 ```
 
 `--time` prints keyval, eg for one of hueview's own files:

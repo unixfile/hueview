@@ -75,7 +75,7 @@ func TestTime(t *testing.T) {
 
 func TestTimeEmpty(t *testing.T) {
 	code, out, errOut := huvu(t, "", "--time", "--lang=go")
-	if code != 61 || out != "" || errOut != "E61: no source on stdin to time\n" {
+	if code != 61 || out != "" || errOut != "E61: no source to time\n" {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }
@@ -92,8 +92,7 @@ func TestErrors(t *testing.T) {
 		{nil, "plain words", 22, "E22: cannot tell the language of the source; give --lang\n", false},
 		{[]string{"--colour"}, "", 22, "E22: unknown flag: --colour\n", true},
 		{[]string{"--lang"}, "", 22, "E22: --lang needs a value\n", true},
-		{[]string{"main.go"}, "", 22, "E22: unexpected argument: main.go; huvu reads the source on stdin, eg huvu --lang=main.go < main.go\n", true},
-		{[]string{"--", "-x"}, "", 22, "E22: unexpected argument: -x; huvu reads the source on stdin\n", true},
+		{[]string{"-t", "a.go", "b.go"}, "", 22, "E22: --time takes one FILE\n", true},
 	} {
 		code, out, errOut := huvu(t, tc.stdin, tc.args...)
 		want := tc.msg
@@ -148,7 +147,7 @@ func TestUsageIsDocopt(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(uv, "run", "--quiet", "--script", "testdata/docopt-check.py", path)
-	cmd.Stdin = strings.NewReader("\n--lang=go\n--style=dracula --lang=go\n--style dracula\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
+	cmd.Stdin = strings.NewReader("\n--lang=go\nmain.go\na.go b.py\n--style=monokai -- -x.go\n--time main.go\n--style=dracula --lang=go\n--style dracula\n-t\n--time --lang=go\n-h\n--help\n-V\n--version\n")
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	switch {
@@ -219,5 +218,75 @@ func TestStyleErrors(t *testing.T) {
 	code, _, errOut = huvu(t, "x", "--style")
 	if code != 22 || !strings.HasPrefix(errOut, "E22: --style needs a value\n") {
 		t.Errorf("bare --style: exit %d, stderr %q", code, errOut)
+	}
+}
+
+// writeFiles writes each name and source pair to a new directory and
+// returns its path.
+func writeFiles(t *testing.T, pairs ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for i := 0; i < len(pairs); i += 2 {
+		if err := os.WriteFile(filepath.Join(dir, pairs[i]), []byte(pairs[i+1]), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func TestFiles(t *testing.T) {
+	goSrc, pySrc := "package main\n", "def f():\n    pass\n"
+	dir := writeFiles(t, "a.go", goSrc, "b.py", pySrc, "-x.go", goSrc, "notes", "plain words\n")
+	_, wantGo, _ := huvu(t, goSrc, "--lang=go")
+	_, wantPy, _ := huvu(t, pySrc, "--lang=python")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{dir + "/a.go"}, wantGo},
+		{[]string{dir + "/a.go", dir + "/b.py"}, wantGo + wantPy},
+		{[]string{"--lang=python", dir + "/b.py"}, wantPy},
+		{[]string{"--", dir + "/-x.go"}, wantGo},
+		{[]string{"--lang=go", dir + "/notes"}, ansiOf(t, "plain words\n", "go")},
+	} {
+		code, out, errOut := huvu(t, "ignored stdin", tc.args...)
+		if code != 0 || errOut != "" || out != tc.want {
+			t.Errorf("%q: exit %d, stderr %q\n got %q\nwant %q", tc.args, code, errOut, out, tc.want)
+		}
+	}
+}
+
+func ansiOf(t *testing.T, src, lang string) string {
+	t.Helper()
+	_, out, _ := huvu(t, src, "--lang="+lang)
+	return out
+}
+
+func TestFileErrors(t *testing.T) {
+	goSrc := "package main\n"
+	dir := writeFiles(t, "a.go", goSrc, "notes", "plain words\n")
+	_, wantGo, _ := huvu(t, goSrc, "--lang=go")
+	for _, tc := range []struct {
+		args         []string
+		code         int
+		stdout, msgs string
+	}{
+		{[]string{dir + "/missing.go", dir + "/a.go"}, 2, wantGo, "E2: cannot read " + dir + "/missing.go: no such file or directory\n"},
+		{[]string{dir, dir + "/a.go"}, 21, wantGo, "E21: cannot read " + dir + ": is a directory\n"},
+		{[]string{dir + "/notes"}, 22, "", "E22: cannot tell the language of " + dir + "/notes; give --lang\n"},
+		{[]string{"--", "-y"}, 2, "", "E2: cannot read -y: no such file or directory\n"},
+	} {
+		code, out, errOut := huvu(t, "", tc.args...)
+		if code != tc.code || out != tc.stdout || errOut != tc.msgs {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", tc.args, code, out, errOut)
+		}
+	}
+}
+
+func TestTimeFile(t *testing.T) {
+	dir := writeFiles(t, "a.go", "package main\n\nfunc main() {}\n")
+	code, out, errOut := huvu(t, "", "--time", dir+"/a.go")
+	if code != 0 || errOut != "" || !strings.Contains(out, "lang Go\nlines 3\nown yes\n") {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }

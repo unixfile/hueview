@@ -52,7 +52,7 @@ func TestTerminalStdinShowsUsage(t *testing.T) {
 	for _, args := range [][]string{nil, {"--lang=go"}, {"-t"}} {
 		var out, errOut strings.Builder
 		code := run(args, tty, &out, &errOut)
-		want := "E22: no source on stdin; huvu reads it from a pipe or a file, eg huvu --lang=main.go < main.go\n" + usage
+		want := "E22: no source: give a FILE or pipe one in, eg huvu main.go\n" + usage
 		if code != 22 || out.String() != "" || errOut.String() != want {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, out.String(), errOut.String())
 		}
