@@ -12,6 +12,12 @@ go get github.com/unixfile/hueview
 
 It needs Go 1.26 and no C compiler. Its one dependency is [chroma](https://github.com/alecthomas/chroma).
 
+The command `huvu` installs with:
+
+```
+go install github.com/unixfile/hueview/cmd/huvu@latest
+```
+
 ## Usage
 
 `Tokens` lexes with hueview's lexer for a chroma lexer, or with chroma's where hueview has none:
@@ -29,6 +35,45 @@ if err != nil {
 }
 return html.New().Format(w, styles.Get("github"), it)
 ```
+
+### huvu
+
+`huvu` colours the source on stdin in the terminal, or times hueview against chroma on it:
+
+```
+Usage:
+  huvu [--lang=LANG] < FILE
+  huvu (-t | --time) [--lang=LANG] < FILE
+  huvu -h | --help
+  huvu -V | --version
+
+Options:
+  --lang=LANG    the language: a name, alias or file name chroma knows, eg
+                 go, python or main.go; without it, chroma guesses from the
+                 source
+  -t, --time     lex the source with hueview and with chroma and print as
+                 keyval the time each takes a line
+  -h, --help     print this help
+  -V, --version  print where and from which commit huvu was built
+```
+
+```
+huvu --lang=go < main.go | less -R
+huvu --time --lang=main.go < main.go
+```
+
+`--time` prints keyval, eg for one of hueview's own files:
+
+```
+chroma_us_line 41.27
+hueview_us_line 0.43
+lang Go
+lines 161
+own yes
+speedup 94.9
+```
+
+`own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours use 256 colours and chroma's monokai style.
 
 ## Docs
 
