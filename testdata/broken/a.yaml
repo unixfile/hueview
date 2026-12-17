@@ -1,0 +1,12 @@
+# c
+name: one
+list:
+  - "two"
+  - 'three'
+  - [1, 2.5, true]
+map: {a: b, c: "d"}
+text: |
+  block
+  lines
+last: null
+end: 1

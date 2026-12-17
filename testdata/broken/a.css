@@ -1,0 +1,15 @@
+/* c */
+@import "a.css";
+
+body, .a > #b {
+  color: #fff;
+  margin: 0 1.5em;
+  font: 12px "Open Sans", serif;
+}
+
+a[href="x"]:hover::after {
+  content: 'y';
+  width: calc(100% - 2px);
+}
+
+.z { color: red; }

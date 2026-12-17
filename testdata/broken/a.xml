@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- c -->
+<r xmlns:n="u">
+  <n:a b="one" c='two'>t &amp; (u) [v]</n:a>
+  <d><![CDATA[ <x> ]]></d>
+  <e f="three"/>
+  <g>1</g>
+</r>

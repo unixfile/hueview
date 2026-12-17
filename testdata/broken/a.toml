@@ -1,0 +1,15 @@
+# c
+title = "one"
+
+[a.b]
+n = 1
+f = 2.5
+l = ["two", "three"]
+t = { x = 'y', z = true }
+
+[[c]]
+d = 1979-05-27
+m = """
+four
+"""
+end = 1
