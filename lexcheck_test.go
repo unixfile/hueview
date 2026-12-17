@@ -1,23 +1,28 @@
 package hueview
 
 import (
+	"cmp"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alecthomas/chroma/v2"
 )
 
-// TestOwnLexersMatchChroma compares hueview's lexers with
-// chroma's, byte by byte, by the class each byte gets on a dirview page.
+// TestOwnLexersMatchChroma compares hueview's lexers with chroma's, byte
+// by byte, by the type of each byte's token.
 // HUEVIEW_LEXCHECK names the files and directories to compare, eg
 // HUEVIEW_LEXCHECK=/usr/lib/python3.11; without it the test is skipped. It
-// reports the share of bytes that differ per language, the files with the
-// most of them and the first lines that differ in each language.
+// reports the share of bytes that differ per language, the types they
+// differ in with an example, and the files with the most of them.
 func TestOwnLexersMatchChroma(t *testing.T) {
 	roots := strings.Fields(os.Getenv(envPrefix + "LEXCHECK"))
 	if len(roots) == 0 {
@@ -27,143 +32,169 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 		path  string
 		wrong int
 	}
+	type pair struct{ want, got chroma.TokenType }
 	type tally struct {
-		files, bytes, wrong, shown int
-		worst                      []file
+		files, bytes, wrong int
+		pairs               map[pair]int
+		example             map[pair]string
+		worst               []file
 	}
+	var mu sync.Mutex
 	tallies := map[string]*tally{}
+	check := func(p string) {
+		lexer := codeLexer(p)
+		own := ownLexers[lexer]
+		if own == nil {
+			return
+		}
+		b, err := os.ReadFile(p)
+		if err != nil || len(b) > maxCode || !isText(b) {
+			return
+		}
+		it, err := chroma.Coalesce(lexer).Tokenise(nil, string(b))
+		if err != nil {
+			return
+		}
+		code := ensureLF(string(b))
+		mine := tokensOf(own)(code)
+		if joined(mine) != code {
+			t.Errorf("%s: text not preserved", p)
+			return
+		}
+		diffs := typeDiffs(tokenTypes(it.Tokens(), len(code)), tokenTypes(mine, len(code)))
+		mu.Lock()
+		defer mu.Unlock()
+		name := langName(lexer)
+		tl := tallies[name]
+		if tl == nil {
+			tl = &tally{pairs: map[pair]int{}, example: map[pair]string{}}
+			tallies[name] = tl
+		}
+		tl.files++
+		tl.bytes += len(code)
+		wrong := 0
+		for _, d := range diffs {
+			k := pair{d.want, d.got}
+			if tl.pairs[k] == 0 {
+				tl.example[k] = fmt.Sprintf("%s:%s", p, d.in(code))
+			}
+			tl.pairs[k] += d.to - d.from
+			wrong += d.to - d.from
+		}
+		tl.wrong += wrong
+		if wrong > 0 {
+			tl.worst = append(tl.worst, file{p, wrong})
+		}
+	}
+	paths := make(chan string)
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for p := range paths {
+				check(p)
+			}
+		})
+	}
 	for _, root := range roots {
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() {
-				return nil
-			}
-			lexer := codeLexer(p)
-			own := ownLexers[lexer]
-			if own == nil {
-				return nil
-			}
-			b, err := os.ReadFile(p)
-			if err != nil || len(b) > maxCode || !isText(b) {
-				return nil
-			}
-			it, err := chroma.Coalesce(lexer).Tokenise(nil, string(b))
-			code := ensureLF(string(b))
-			if err != nil {
-				return nil
-			}
-			mine := tokensOf(own)(code)
-			var text strings.Builder
-			for _, tok := range mine {
-				text.WriteString(tok.Value)
-			}
-			if text.String() != code {
-				t.Errorf("%s: text not preserved", p)
-				return nil
-			}
-			want, got := classesOf(it.Tokens(), len(code)), classesOf(mine, len(code))
-			name := langName(lexer)
-			tl := tallies[name]
-			if tl == nil {
-				tl = &tally{}
-				tallies[name] = tl
-			}
-			tl.files++
-			tl.bytes += len(code)
-			lines := strings.SplitAfter(code, "\n")
-			off, wrong := 0, 0
-			for n, line := range lines {
-				bad := 0
-				for k := off; k < off+len(line); k++ {
-					if want[k] != got[k] && code[k] != '\n' {
-						bad++
-					}
-				}
-				wrong += bad
-				if bad > 0 && tl.shown < 5 {
-					tl.shown++
-					t.Logf("%s:%d\n  %s\n  want %s\n  got  %s", p, n+1, strings.TrimRight(line, "\n"),
-						classLine(want[off:off+len(line)]), classLine(got[off:off+len(line)]))
-				}
-				off += len(line)
-			}
-			tl.wrong += wrong
-			if wrong > 0 {
-				tl.worst = append(tl.worst, file{p, wrong})
+			if err == nil && !d.IsDir() {
+				paths <- p
 			}
 			return nil
 		})
 	}
-	names := make([]string, 0, len(tallies))
-	for n := range tallies {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, n := range names {
+	close(paths)
+	wg.Wait()
+	for _, n := range slices.Sorted(maps.Keys(tallies)) {
 		tl := tallies[n]
 		t.Logf("%s: %d files, %d bytes, %d differ (%.4f%%), in %d files", n, tl.files, tl.bytes, tl.wrong,
 			100*float64(tl.wrong)/float64(max(tl.bytes, 1)), len(tl.worst))
-		sort.Slice(tl.worst, func(i, j int) bool { return tl.worst[i].wrong > tl.worst[j].wrong })
+		pairs := slices.SortedFunc(maps.Keys(tl.pairs), func(a, b pair) int {
+			return cmp.Or(tl.pairs[b]-tl.pairs[a], strings.Compare(tl.example[a], tl.example[b]))
+		})
+		for _, k := range pairs {
+			t.Logf("  %d bytes, eg %s", tl.pairs[k], tl.example[k])
+		}
+		slices.SortFunc(tl.worst, func(a, b file) int {
+			return cmp.Or(b.wrong-a.wrong, strings.Compare(a.path, b.path))
+		})
 		for _, f := range tl.worst[:min(len(tl.worst), 5)] {
-			t.Logf("  %d %s", f.wrong, f.path)
+			t.Logf("  %d in %s", f.wrong, f.path)
 		}
 	}
 }
 
-// classesOf gives each byte of the source the class its token gets.
-func classesOf(toks []chroma.Token, n int) []string {
-	out := make([]string, 0, n)
+// tokenTypes gives each byte of a source of n bytes the type of its token.
+func tokenTypes(toks []chroma.Token, n int) []chroma.TokenType {
+	out := make([]chroma.TokenType, 0, n)
 	for _, tok := range toks {
 		if tok.Type == chroma.None {
 			// chroma's Ruby lexer emits the delimiter of % a b twice,
 			// the second time as None; the own lexer keeps the text.
 			continue
 		}
-		c := checkClass(tok.Type)
 		for range len(tok.Value) {
-			out = append(out, c)
+			out = append(out, tok.Type)
 		}
 	}
 	for len(out) < n {
-		out = append(out, "")
+		out = append(out, chroma.None)
 	}
 	return out[:n]
 }
 
-// checkClass is the class a byte's token gets in the checks: pandoc's,
-// except that Markdown's generic types and entities, which pandoc leaves
-// plain, keep their own.
-func checkClass(t chroma.TokenType) string {
-	if t.Category() == chroma.Generic || t == chroma.NameEntity {
-		return t.String()
-	}
-	return pandocClass(t)
+// typeDiff is a run of a source that chroma types want and hueview got.
+type typeDiff struct {
+	from, to  int
+	want, got chroma.TokenType
 }
 
-// classLine shows a line's classes, one letter a byte, . for none.
-func classLine(cs []string) string {
-	var b strings.Builder
-	for _, c := range cs {
-		l, ok := classLetters[c]
-		if !ok {
-			l = "?"
+func typeDiffs(want, got []chroma.TokenType) []typeDiff {
+	var out []typeDiff
+	for i := range want {
+		if want[i] == got[i] {
+			continue
 		}
-		b.WriteString(l)
+		if n := len(out) - 1; n >= 0 && out[n].to == i && out[n].want == want[i] && out[n].got == got[i] {
+			out[n].to++
+			continue
+		}
+		out = append(out, typeDiff{i, i + 1, want[i], got[i]})
+	}
+	return out
+}
+
+// in describes the run as code's line number, text and two types.
+func (d typeDiff) in(code string) string {
+	return fmt.Sprintf("%d: %.60q: want %v, got %v", 1+strings.Count(code[:d.from], "\n"), code[d.from:d.to], d.want, d.got)
+}
+
+// diffChroma lexes code with hueview's lexer and compares its types with
+// those of toks, chroma's tokens for it. It returns a line for each run
+// that differs, or "".
+func diffChroma(own func(string) lex, code string, toks []chroma.Token) string {
+	var b strings.Builder
+	for _, d := range typeDiffs(tokenTypes(toks, len(code)), tokenTypes(tokensOf(own)(code), len(code))) {
+		b.WriteString("\n  " + d.in(code))
 	}
 	return b.String()
 }
 
-var classLetters = map[string]string{"": ".", "kw": "k", "cn": "C", "op": "o", "co": "c", "pp": "p", "st": "s",
-	"sc": "e", "ch": "h", "do": "d", "dv": "n", "fl": "f", "bn": "b", "bu": "B", "fu": "F", "va": "v", "dt": "t",
-	"at": "a", "er": "E", "GenericHeading": "H", "GenericSubheading": "2", "GenericEmph": "i",
-	"GenericStrong": "*", "GenericDeleted": "x", "NameEntity": "&"}
-
-// The own lexers give every byte of these samples the class chroma gives
+// The own lexers give every byte of these samples the type chroma gives
 // it; TestOwnLexersMatchChroma checks whole trees when asked.
 func TestOwnLexersSamples(t *testing.T) {
 	for _, c := range []struct{ name, src string }{
 		{"a.py", "#!/usr/bin/env python3\nfrom . import x as y, z\nimport os.path\n\n@dataclass\nclass A(B):\n" +
 			"    \"\"\"Doc.\"\"\"\n    def __init__(self, n=0x1F, f=1_0.5e3j):\n        yield from range(n)\n" +
 			"        return f\"a{n!r:>3}b{{c}}\" % self.match + rb'\\d' + '\\x41\\q'  # c\n"},
+		{"b.py", "class E(Exception):\n    '''doc %s {}'''\n    def go(cls, *a):\n        raise ValueError('%-5.2f %(k)s %d%% %y %' % a) or x.self or x.OSError\n" +
+			"\"{} {0.a[k]!r:>{w}} {x:*^+#010,.2f} {{no}} {a[]} {a.} {a[b}\".format(self), b'%s {}', f'{x:>5}%s }} } {{', rf\"{y}\"\n" +
+			"'{a[' + ']}'\n\"{a[0]x} {b[c[0].d[1]} {!s:} {!z}\"\n"},
+		{"a.go", "//go:build x\n\n// Package p\npackage p // c\n\nimport \"fmt\"\n\n/* m\n */\ntype T[K comparable] struct{ a map[string]chan int }\n" +
+			"\nconst c, d = 1_0 + 0x1F - 0b1*017/'a'%'\\n', iota\n\nvar x interface{ ~int | any }\n\n" +
+			"func (t *T[K]) F(a ...int) (n int, err error) {\n\tn &^= 1 &^ 2\n\tn ^= 3 ^ 4\n\tn |= 5 | 6\n\tn <<= 1.5e3 + 2i\n" +
+			"\tn++\nl:\n\tfor i := range a {\n\t\tif !(i <= n && n != 0 || n < 1) {\n\t\t\tgoto l\n\t\t}\n\t}\n" +
+			"\tdefer fmt.Println (len(a), `raw\n`, int (n), nil, <-ch)\n\treturn\n}\n"},
 		{"a.js", "#!/usr/bin/env node\nconst re = /a[/]b/g, n = 0x1F + 1.5e3;\nlet s = `t${a + `n${b}`}u` + \"q\\\"\" + 'x';\n" +
 			"if (a) { y = a / 2 } // c\n/* m\n */ function f$_x(a) { return typeof a === 'undefined' ? NaN : this }\n"},
 		{"a.sh", "#!/bin/sh\nfor f in *.md; do echo \"$f ${x:-y} $(ls -l) $((1 + 2#10))\"; done\nX+=1 cat <<EOF\nhi $USER\nEOF\n" +
@@ -186,9 +217,8 @@ func TestOwnLexersSamples(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, got := classLine(classesOf(it.Tokens(), len(c.src))), classLine(classesOf(tokensOf(ownLexers[l])(c.src), len(c.src)))
-		if want != got {
-			t.Errorf("%s:\nwant %s\ngot  %s", c.name, want, got)
+		if d := diffChroma(ownLexers[l], c.src, it.Tokens()); d != "" {
+			t.Errorf("%s:%s", c.name, d)
 		}
 	}
 }
@@ -204,5 +234,22 @@ func TestJSONLexesALongWordInLinearTime(t *testing.T) {
 	jsonTokens(src)
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("1 MB of 0x took %v", d)
+	}
+}
+
+// So does the Python lexer with a string of open str.format fields, whose
+// keys run to a ] that may be the file's last byte or missing.
+func TestPythonLexesOpenFieldsInLinearTime(t *testing.T) {
+	for _, src := range []string{
+		"'" + strings.Repeat("{a[", maxCode/3),
+		"'" + strings.Repeat("{a[", maxCode/3) + "]",
+		"'" + strings.Repeat("{a[", maxCode/6) + strings.Repeat("[x]", maxCode/6),
+		"'" + strings.Repeat("{a[x][", maxCode/6),
+	} {
+		start := time.Now()
+		pyTokens(src)
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("1 MB of %.12s took %v", src, d)
+		}
 	}
 }

@@ -58,7 +58,7 @@ func goSpans(code string) lex {
 		next, more := scan()
 		if l.start >= last {
 			if l.start > last {
-				out = append(out, Span{chroma.Text, last, l.start})
+				out = append(out, Span{chroma.TextWhitespace, last, l.start})
 			}
 			paren := more && next.tok == token.LPAREN
 			tight := paren && next.start == l.end
@@ -68,7 +68,7 @@ func goSpans(code string) lex {
 		l, ok = next, more
 	}
 	if last < len(code) {
-		out = append(out, Span{chroma.Text, last, len(code)})
+		out = append(out, Span{chroma.TextWhitespace, last, len(code)})
 	}
 	return lex{src: code, spans: out}
 }
@@ -110,10 +110,18 @@ var goBuiltinTypes = setOf("uint", "uint8", "uint16", "uint32", "uint64", "int",
 func goType(tok token.Token, lit string, paren, tight bool) chroma.TokenType {
 	switch {
 	case tok == token.COMMENT:
-		if strings.HasPrefix(lit, "//") && len(lit) > 2 && !strings.ContainsRune(" \t\r\n", rune(lit[2])) {
+		if strings.HasPrefix(lit, "/*") {
+			return chroma.CommentMultiline
+		}
+		if r, _ := runeAt(lit, 2); len(lit) > 2 && !isSpace(r) {
 			return chroma.CommentPreproc
 		}
-		return chroma.Comment
+		return chroma.CommentSingle
+	case tok == token.IMPORT || tok == token.PACKAGE:
+		return chroma.KeywordNamespace
+	case tok == token.VAR, tok == token.FUNC, tok == token.STRUCT, tok == token.MAP, tok == token.CHAN,
+		tok == token.TYPE, tok == token.INTERFACE, tok == token.CONST:
+		return chroma.KeywordDeclaration
 	case tok.IsKeyword():
 		return chroma.Keyword
 	case tok == token.IDENT:
@@ -147,6 +155,9 @@ func goType(tok token.Token, lit string, paren, tight bool) chroma.TokenType {
 			return chroma.LiteralNumberOct
 		}
 		return chroma.LiteralNumberInteger
+	case tok == token.XOR_ASSIGN, len(lit) == 1 && strings.Contains("|^<>=!()[]{}.,;:~", lit):
+		// Chroma has no rule for ^=, so its two characters are punctuation.
+		return chroma.Punctuation
 	case tok.IsOperator():
 		return chroma.Operator
 	}

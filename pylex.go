@@ -13,14 +13,19 @@ import (
 // quirks included: a keyword stays one after a dot, 1j is a number and a
 // name, and a docstring is an ordinary string.
 func pySpans(code string) lex {
-	p := &pyLex{newLex(code)}
+	p := &pyLex{lex: newLex(code), bracket: -1}
 	for i := 0; i < len(code); {
 		i = p.step(i, false)
 	}
 	return p.lex
 }
 
-type pyLex struct{ lex }
+type pyLex struct {
+	lex
+	// bracket is the last ] field has read, and fieldEnd where a field
+	// that takes one of the ] it read ends, or -1.
+	bracket, fieldEnd int
+}
 
 var (
 	pyKeywords = setOf("nonlocal", "continue", "finally", "except", "lambda", "assert", "global", "return", "raise",
@@ -34,7 +39,20 @@ var (
 		"setattr", "globals", "getattr", "divmod", "filter", "locals", "format", "object", "sorted", "slice", "print",
 		"bytes", "range", "input", "tuple", "round", "super", "float", "eval", "list", "dict", "repr", "type", "vars",
 		"hash", "next", "bool", "open", "iter", "oct", "pow", "min", "zip", "max", "map", "bin", "len", "set", "any",
-		"dir", "all", "abs", "str", "sum", "chr", "int", "hex", "ord", "id", "self", "Ellipsis", "NotImplemented", "cls")
+		"dir", "all", "abs", "str", "sum", "chr", "int", "hex", "ord", "id")
+	pyPseudos    = setOf("self", "Ellipsis", "NotImplemented", "cls")
+	pyExceptions = setOf("PendingDeprecationWarning", "ConnectionAbortedError", "ConnectionRefusedError",
+		"UnicodeTranslateError", "ConnectionResetError", "ModuleNotFoundError", "NotImplementedError",
+		"FloatingPointError", "StopAsyncIteration", "UnicodeDecodeError", "DeprecationWarning", "UnicodeEncodeError",
+		"NotADirectoryError", "ProcessLookupError", "ZeroDivisionError", "IsADirectoryError", "FileNotFoundError",
+		"UnboundLocalError", "KeyboardInterrupt", "ChildProcessError", "EnvironmentError", "IndentationError",
+		"InterruptedError", "BlockingIOError", "ArithmeticError", "ConnectionError", "BrokenPipeError",
+		"FileExistsError", "ResourceWarning", "PermissionError", "RuntimeWarning", "ReferenceError", "AttributeError",
+		"AssertionError", "UnicodeWarning", "RecursionError", "StopIteration", "BaseException", "OverflowError",
+		"SyntaxWarning", "FutureWarning", "GeneratorExit", "ImportWarning", "UnicodeError", "TimeoutError",
+		"WindowsError", "RuntimeError", "BytesWarning", "SystemError", "UserWarning", "MemoryError", "ImportError",
+		"LookupError", "BufferError", "SyntaxError", "SystemExit", "ValueError", "IndexError", "NameError",
+		"Exception", "TypeError", "TabError", "EOFError", "KeyError", "VMSError", "Warning", "OSError", "IOError")
 	pyMagicFuncs = setOf("__instancecheck__", "__subclasscheck__", "__getattribute__", "__length_hint__",
 		"__rfloordiv__", "__ifloordiv__", "__itruediv__", "__contains__", "__floordiv__", "__rtruediv__",
 		"__reversed__", "__setitem__", "__complex__", "__rdivmod__", "__delattr__", "__rmatmul__", "__ilshift__",
@@ -67,7 +85,11 @@ func (p *pyLex) step(i int, inF bool) int {
 		return i + 1
 	case c == '#' && !inF:
 		e := lineEnd(s, i)
-		p.emit(chroma.CommentSingle, i, e)
+		t := chroma.CommentSingle
+		if i == 0 && e > 2 && s[1] == '!' {
+			t = chroma.CommentHashbang
+		}
+		p.emit(t, i, e)
 		return e
 	case c == '\\' && !inF:
 		e := i + 1
@@ -173,6 +195,10 @@ func (p *pyLex) step(i int, inF bool) int {
 	switch {
 	case pyBuiltins.has(w) && !afterDot:
 		p.emit(chroma.NameBuiltin, i, e)
+	case pyPseudos.has(w) && !afterDot:
+		p.emit(chroma.NameBuiltinPseudo, i, e)
+	case pyExceptions.has(w) && !afterDot:
+		p.emit(chroma.NameException, i, e)
 	case pyMagicFuncs.has(w):
 		p.emit(chroma.NameFunctionMagic, i, e)
 	case pyMagicVars.has(w):
@@ -232,7 +258,11 @@ func (p *pyLex) statement(w string, i, e, ws int) int {
 	switch w {
 	case "def":
 		if k := ident(j); k > j {
-			p.emit(chroma.NameFunction, j, k)
+			t := chroma.NameFunction
+			if pyMagicFuncs.has(s[j:k]) {
+				t = chroma.NameFunctionMagic
+			}
+			p.emit(t, j, k)
 			return k
 		}
 	case "class":
@@ -476,8 +506,9 @@ func pyEscape(s string, i int) int {
 }
 
 // str lexes a string whose prefix runs from i to q, where its quote is.
-// Every part is a string token except escapes, which an
-// f-string's {{ and }} count among, and an f-string's expressions.
+// Its text has the type of its quote. Escapes, which an f-string's {{ and
+// }} count among, an f-string's expressions, and the %s and {} a string
+// without f may be formatted by have types of their own.
 func (p *pyLex) str(i, q int) int {
 	s := p.src
 	prefix := strings.ToLower(s[i:q])
@@ -489,12 +520,16 @@ func (p *pyLex) str(i, q int) int {
 	if triple {
 		closer = quote + quote + quote
 	}
-	p.emit(chroma.LiteralString, q, q+len(closer))
+	text := chroma.LiteralStringDouble
+	if quote == "'" {
+		text = chroma.LiteralStringSingle
+	}
+	p.emit(text, q, q+len(closer))
 	j := q + len(closer)
 	for j < len(s) {
 		switch {
 		case strings.HasPrefix(s[j:], closer):
-			p.emit(chroma.LiteralString, j, j+len(closer))
+			p.emit(text, j, j+len(closer))
 			return j + len(closer)
 		case f && (strings.HasPrefix(s[j:], "{{") || strings.HasPrefix(s[j:], "}}")):
 			p.emit(chroma.LiteralStringEscape, j, j+2)
@@ -509,14 +544,183 @@ func (p *pyLex) str(i, q int) int {
 		case f && s[j] == '{':
 			p.emit(chroma.LiteralStringInterpol, j, j+1)
 			j = p.fexpr(j + 1)
+		case f && s[j] == '}':
+			p.emit(chroma.LiteralStringInterpol, j, j+1)
+			j++
 		case s[j] == '\n' && !triple:
 			return j
-		default:
-			p.emit(chroma.LiteralString, j, j+1)
+		case !f && s[j] == '%':
+			if e := pyPercent(s, j); e > j {
+				p.emit(chroma.LiteralStringInterpol, j, e)
+				j = e
+				continue
+			}
+			p.emit(text, j, j+1)
 			j++
+		case !f && s[j] == '{':
+			if e := p.field(j); e > j {
+				p.emit(chroma.LiteralStringInterpol, j, e)
+				j = e
+				continue
+			}
+			e := j + 1
+			if e < len(s) && s[e] == '{' {
+				e++
+			}
+			p.emit(text, j, e)
+			j = e
+		default:
+			e := j + 1
+			for e < len(s) && strings.IndexByte("\\'\"%{}\n", s[e]) < 0 {
+				e++
+			}
+			p.emit(text, j, e)
+			j = e
 		}
 	}
 	return j
+}
+
+// pyPercent returns the end of a printf conversion at i, eg %-5.2f or
+// %(name)s, or i.
+func pyPercent(s string, i int) int {
+	j := i + 1
+	if j < len(s) && s[j] == '(' {
+		e := isWordEnd(s, j+1)
+		if e == j+1 || e == len(s) || s[e] != ')' {
+			return i
+		}
+		j = e + 1
+	}
+	number := func(j int) int {
+		if j < len(s) && s[j] == '*' {
+			return j + 1
+		}
+		for j < len(s) && isDigit(s[j]) {
+			j++
+		}
+		return j
+	}
+	for j < len(s) && strings.IndexByte("-#0 +", s[j]) >= 0 {
+		j++
+	}
+	j = number(j)
+	if j < len(s) && s[j] == '.' {
+		e := number(j + 1)
+		if e == j+1 {
+			return i
+		}
+		j = e
+	}
+	if j < len(s) && strings.IndexByte("hlL", s[j]) >= 0 {
+		j++
+	}
+	if j < len(s) && strings.IndexByte("EFGXcdefgiorsaux%", s[j]) >= 0 {
+		return j + 1
+	}
+	return i
+}
+
+// field returns the end of a replacement field of str.format at i, eg {},
+// {0.name[key]!r} or {x:>5.2f}, or -1. A key in brackets runs to the next
+// ], past the string's end if need be, as in chroma.
+func (p *pyLex) field(i int) int {
+	s := p.src
+	e := isWordEnd(s, i+1)
+	if e == i+1 {
+		return pyFieldSpec(s, e)
+	}
+	for e < len(s) && s[e] == '.' {
+		k := isWordEnd(s, e+1)
+		if k == e+1 {
+			return -1
+		}
+		e = k
+	}
+	if e == len(s) || s[e] != '[' {
+		return pyFieldSpec(s, e)
+	}
+	if e+1 < len(s) && s[e+1] == ']' {
+		return -1
+	}
+	// A field that opens inside another's keys goes on as the outer one
+	// does, so a file of them is read once.
+	if p.bracket < e {
+		p.bracket, p.fieldEnd = pyFieldKeys(s, e)
+	}
+	return p.fieldEnd
+}
+
+// pyFieldKeys reads a field from its first [ at i. It returns the last ]
+// it read, len(s) when a key has none, and the field's end, or -1.
+func pyFieldKeys(s string, i int) (bracket, end int) {
+	for i < len(s) {
+		switch s[i] {
+		case '.':
+			e := isWordEnd(s, i+1)
+			if e == i+1 {
+				return bracket, -1
+			}
+			i = e
+		case '[':
+			k := strings.IndexByte(s[i:], ']')
+			if k < 0 {
+				return len(s), -1
+			}
+			if k == 1 {
+				return bracket, -1
+			}
+			bracket = i + k
+			i = bracket + 1
+		default:
+			return bracket, pyFieldSpec(s, i)
+		}
+	}
+	return bracket, -1
+}
+
+// pyFieldSpec returns the end of a field's conversion, format and closing
+// } at i, or -1.
+func pyFieldSpec(s string, i int) int {
+	at := func(set string) bool { return i < len(s) && strings.IndexByte(set, s[i]) >= 0 }
+	if at("!") {
+		i++
+		if !at("sra") {
+			return -1
+		}
+		i++
+	}
+	if at(":") {
+		i++
+		if r, n := runeAt(s, i); i+n < len(s) && r != '\n' && strings.IndexByte("<>=^", s[i+n]) >= 0 {
+			i += n + 1
+		} else if at("<>=^") {
+			i++
+		}
+		for _, set := range []string{"-+ ", "#", "0"} {
+			if at(set) {
+				i++
+			}
+		}
+		i = wordEnd(s, i, isUniDigit)
+		if at(",") {
+			i++
+		}
+		if at(".") {
+			e := wordEnd(s, i+1, isUniDigit)
+			if e == i+1 {
+				return -1
+			}
+			i = e
+		}
+		if at("EFGXbcdefgnosx%") {
+			i++
+		}
+	}
+	if at("}") {
+		return i + 1
+	}
+	return -1
 }
 
 // fexpr lexes the expression in an f-string's braces from i, up to and

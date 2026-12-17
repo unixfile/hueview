@@ -181,7 +181,11 @@ func (j *jsLex) step(i int, interp bool) int {
 	switch c {
 	case '"', '\'':
 		if e := jsString(s, i); e > i {
-			j.emit(chroma.LiteralString, i, e)
+			t := chroma.LiteralStringDouble
+			if c == '\'' {
+				t = chroma.LiteralStringSingle
+			}
+			j.emit(t, i, e)
 			return e
 		}
 	case '`':

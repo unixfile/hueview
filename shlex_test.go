@@ -19,21 +19,16 @@ func TestShTranslatedString(t *testing.T) {
 		"x=$\"\n",
 		"$\"",
 	} {
-		var text strings.Builder
-		mine := shTokens(src)
-		for _, tok := range mine {
-			text.WriteString(tok.Value)
-		}
-		if text.String() != src {
-			t.Errorf("%q: text not preserved, got %q", src, text.String())
+		if got := joined(shTokens(src)); got != src {
+			t.Errorf("%q: text not preserved, got %q", src, got)
 			continue
 		}
 		it, err := chroma.Coalesce(lexers.Get("bash")).Tokenise(nil, src)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want, got := classesOf(it.Tokens(), len(src)), classesOf(mine, len(src)); strings.Join(got, " ") != strings.Join(want, " ") {
-			t.Errorf("%q: classes\n got %v\nwant %v", src, got, want)
+		if d := diffChroma(shSpans, src, it.Tokens()); d != "" {
+			t.Errorf("%q:%s", src, d)
 		}
 	}
 }

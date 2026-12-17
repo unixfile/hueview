@@ -53,7 +53,7 @@ func FuzzCTokens(f *testing.F) {
 }
 
 // fuzzChroma checks an own lexer against chroma's on any source: every
-// byte gets the class chroma gives it. Run each with go test -fuzz, eg
+// byte gets the type chroma gives it. Run each with go test -fuzz, eg
 // go test -run '^$' -fuzz '^FuzzCChroma$' -fuzztime 60s .
 func fuzzChroma(f *testing.F, name string, seeds ...string) {
 	fuzzChromaExcept(f, name, nil, seeds...)
@@ -85,12 +85,8 @@ func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds .
 			return
 		}
 		code := ensureLF(src)
-		got := classLine(classesOf(tokensOf(own)(code), len(code)))
-		want := classLine(classesOf(toks, len(code)))
-		for k := range len(code) {
-			if want[k] != got[k] && code[k] != '\n' {
-				t.Fatalf("%q\nwant %s\ngot  %s", code, want, got)
-			}
+		if d := diffChroma(own, code, toks); d != "" {
+			t.Fatalf("%q%s", code, d)
 		}
 	})
 }
