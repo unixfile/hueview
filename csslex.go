@@ -11,7 +11,8 @@ import (
 // quirks included: a word list ending in \b takes its first entry that
 // fits, so no-repeat may split at its hyphen, an @ inside a rule is an
 // error unless it starts a line, and a unit stays open after it, so 10px
-// is a number and a unit.
+// is a number and a unit. It departs on a string left open, which ends at
+// its line.
 func cssSpans(code string) lex {
 	c := &cssLex{lex: newLex(code)}
 	s := code
@@ -61,6 +62,15 @@ func cssSpans(code string) lex {
 				continue
 			}
 		}
+		if c.endStatement {
+			c.endStatement = false
+			for len(stack) > 1 && stack[len(stack)-1] == cssFunction {
+				pop(1)
+			}
+			if t := stack[len(stack)-1]; t == cssValue || t == cssAtRule {
+				pop(1)
+			}
+		}
 		if !ok {
 			if s[i] == '\n' && top != cssRoot {
 				stack = stack[:1]
@@ -74,7 +84,11 @@ func cssSpans(code string) lex {
 	return c.lex
 }
 
-type cssLex struct{ lex }
+type cssLex struct {
+	lex
+	// endStatement is set by a string left open that took its line's ;.
+	endStatement bool
+}
 
 type cssState uint8
 
@@ -141,9 +155,12 @@ func (c *cssLex) str(s string, i int) (int, bool) {
 	if s[i] != '"' && s[i] != '\'' {
 		return 0, false
 	}
-	e := tsString(s, i)
-	if e < 0 {
-		return 0, false
+	// A departure: a string left open ends at its line, where chroma runs
+	// on to the next quote. One that took its line's ; ends the
+	// declaration or at-rule with it, so the next line starts fresh.
+	e, closed := lineString(s, i, true)
+	if !closed && strings.HasSuffix(strings.TrimRight(s[i:e], " \t"), ";") {
+		c.endStatement = true
 	}
 	t := chroma.LiteralStringDouble
 	if s[i] == '\'' {

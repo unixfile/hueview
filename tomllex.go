@@ -9,7 +9,9 @@ import (
 // tomlTokens lexes TOML as chroma's TOML lexer does. Its rules live in
 // chroma's lexers/embedded/toml.xml, one state of them; this follows them
 // in order, quirks included: a date needs a time and a zone, and a date
-// without them is three integers, the last two signed.
+// without them is three integers, the last two signed. It departs on
+// strings: one left open ends at its line, and a multi-line string runs
+// to its closing quotes.
 func tomlSpans(code string) lex {
 	l := newLex(code)
 	t := &l
@@ -68,12 +70,24 @@ func tomlStep(s string, i int) (chroma.TokenType, int) {
 		return chroma.LiteralNumberInteger, e
 	}
 	if ch == '"' || ch == '\'' {
-		if e := tsString(s, i); e >= 0 {
-			if ch == '"' {
-				return chroma.LiteralStringDouble, e
-			}
-			return chroma.LiteralStringSingle, e
+		t := chroma.LiteralStringDouble
+		if ch == '\'' {
+			t = chroma.LiteralStringSingle
 		}
+		if strings.HasPrefix(s[i:], strings.Repeat(s[i:i+1], 3)) {
+			return t, tomlMultiline(s, i)
+		}
+		// A departure: a string left open ends at its line, where chroma
+		// runs on to the next quote. A literal string has no escapes, so
+		// one whose closing quote reads as escaped, eg 'C:\', ends at the
+		// line's last quote, where chroma's rule backtracks to.
+		e, closed := lineString(s, i, false)
+		if !closed && ch == '\'' {
+			if k := strings.LastIndexByte(s[i+1:e], '\''); k >= 0 {
+				e = i + 1 + k + 1
+			}
+		}
+		return t, e
 	}
 	if strings.IndexByte(".,=[]{}", ch) >= 0 {
 		return chroma.Punctuation, i + 1
@@ -82,6 +96,29 @@ func tomlStep(s string, i int) (chroma.TokenType, int) {
 		return chroma.NameOther, e
 	}
 	return chroma.None, -1
+}
+
+// tomlMultiline ends the multi-line string whose three quotes are at i:
+// at the next three quotes and up to two more, which belong to the
+// string, or at the end of the source. A basic string's backslash escapes
+// the next byte. A departure: chroma has no rule for these strings, and
+// reads them as an empty string and one that runs on to the next quote.
+func tomlMultiline(s string, i int) int {
+	q := s[i]
+	for k := i + 3; k < len(s); k++ {
+		if q == '"' && s[k] == '\\' {
+			k++
+			continue
+		}
+		if strings.HasPrefix(s[k:], s[i:i+3]) {
+			e := k + 3
+			for n := 0; n < 2 && e < len(s) && s[e] == q; n++ {
+				e++
+			}
+			return e
+		}
+	}
+	return len(s)
 }
 
 // tomlDate matches \d\d\d\d-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d\+)?

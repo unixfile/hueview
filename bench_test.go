@@ -73,7 +73,7 @@ func BenchmarkLex(b *testing.B) {
 
 // The benchmark covers each language hueview has a lexer for once, and
 // the two lexers it compares do the same work: they give the same tokens,
-// but for the listed departures.
+// but for the listed departures, which the reference holds.
 func TestBenchSamples(t *testing.T) {
 	seen := map[chroma.Lexer]string{}
 	for _, s := range benchSamples(t) {
@@ -85,7 +85,7 @@ func TestBenchSamples(t *testing.T) {
 			t.Errorf("%s and %s are both %s", other, s.name, langName(s.lexer))
 		}
 		seen[s.lexer] = s.name
-		if d := diffChroma(s.lexer, s.code, chromaTokens(t, s.lexer, s.code)); d != "" {
+		if d := diffChroma(s.lexer, s.code, chromaTokens(t, refLexer(s.lexer), s.code)); d != "" {
 			t.Errorf("%s:%s", s.name, d)
 		}
 	}

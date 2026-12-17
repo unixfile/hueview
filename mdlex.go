@@ -14,13 +14,15 @@ func init() { ownLexers[lexers.Get("markdown")] = mdSpans }
 // mdSpans lexes Markdown as chroma's Markdown lexer does. Its rules live
 // in chroma's lexers/markdown.go: a front matter block goes to the YAML
 // lexer, a fenced block with a language to that language's lexer, and
-// the rest follows the two states root and inline, quirks included. Each
+// the rest follows the two states root and inline, quirks included, but
+// for a fence with any info string after its backticks, which chroma
+// misses. Each
 // rule after root's line rules is tried at every byte, so \s* in a list
 // rule takes blank lines before the item, and an emphasis may start at
 // the newline that ends the line before.
 func mdSpans(code string) lex {
 	l := newLex(code)
-	m := mdLex{&l, code}
+	m := mdLex{&l, code, new(len(code) + 1)}
 	i := 0
 	if n := mdFrontMatter(code); n > 0 {
 		m.nest(yamlSpans, 0, n)
@@ -39,6 +41,9 @@ func mdSpans(code string) lex {
 type mdLex struct {
 	*lex
 	s string
+	// noClose is where a fence's closing line was last looked for and not
+	// found: none follows any later line either.
+	noClose *int
 }
 
 // mdFrontMatter is the length of the front matter at the start of s, a
@@ -142,30 +147,35 @@ func (m mdLex) rootStep(i int) int {
 	if !strings.HasPrefix(s[i:], "```") {
 		return -1
 	}
-	// ^(```\n)([\w\W]*?)(^```$)
-	if strings.HasPrefix(s[i+3:], "\n") {
-		if c := mdFenceClose(s, i+4); c >= 0 {
-			m.emit(chroma.String, i, i+4)
-			m.emit(chroma.Text, i+4, c)
-			m.emit(chroma.String, c, c+3)
-			return c + 3
-		}
+	// A departure: ^(```[ \t]*+)([\w#+.-]*+)([^`\n]*+\n)([\w\W]*?)(^```$),
+	// the code in the lexer the second group names, chroma's rule since
+	// its commit 3d8d5b7. v2.27.0 takes a fence only with nothing or one
+	// \w+ word after its backticks.
+	b := i + 3
+	for b < len(s) && (s[b] == ' ' || s[b] == '\t') {
+		b++
+	}
+	n := wordEnd(s, b, isFenceNameRune)
+	e := n
+	for e < len(s) && s[e] != '`' && s[e] != '\n' {
+		e++
+	}
+	if e >= len(s) || s[e] != '\n' {
 		return -1
 	}
-	// ^(```)(\w+)(\n)([\w\W]*?)(^```$), the code in the lexer \w+ names
-	w = isWordEnd(s, i+3)
-	if w == i+3 || w >= len(s) || s[w] != '\n' {
-		return -1
-	}
-	c := mdFenceClose(s, w+1)
+	c := m.fenceClose(e + 1)
 	if c < 0 {
 		return -1
 	}
-	m.emit(chroma.String, i, w+1)
-	m.code(mdLexer(s[i+3:w]), w+1, c)
+	m.emit(chroma.String, i, e+1)
+	m.code(mdLexer(s[b:n]), e+1, c)
 	m.emit(chroma.String, c, c+3)
 	return c + 3
 }
+
+// isFenceNameRune is [\w#+.-], a rune of the lexer's name after a fence's
+// backticks.
+func isFenceNameRune(r rune) bool { return isWord(r) || r == '#' || r == '+' || r == '.' || r == '-' }
 
 // mdLexers caches lexers.Get by a fenced block's language name. A name
 // that is not a lexer's name or alias, eg mjs, sends chroma through
@@ -179,6 +189,9 @@ var mdLexersLen atomic.Int32
 
 // mdLexer is chroma's lexer for a fenced block's language name, or nil.
 func mdLexer(name string) chroma.Lexer {
+	if name == "" {
+		return nil
+	}
 	if v, ok := mdLexers.Load(name); ok {
 		l, _ := v.(chroma.Lexer) // nil for a name chroma has no lexer for
 		return l
@@ -190,6 +203,19 @@ func mdLexer(name string) chroma.Lexer {
 		}
 	}
 	return l
+}
+
+// fenceClose is mdFenceClose, which it skips from a line where it found
+// none before, so a document of unclosed fences lexes in linear time.
+func (m mdLex) fenceClose(i int) int {
+	if i >= *m.noClose {
+		return -1
+	}
+	c := mdFenceClose(m.s, i)
+	if c < 0 {
+		*m.noClose = i
+	}
+	return c
 }
 
 // mdFenceClose is the start of the first line from i that is ```, or -1.

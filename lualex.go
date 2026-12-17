@@ -10,7 +10,8 @@ import (
 // chroma's lexers/embedded/lua.xml; this follows them state by state,
 // quirks included: a.b is one name, a digit may start a function's
 // name, and the class names of function a.b:c are found by a lookahead
-// that reads a --[[ comment as a line comment.
+// that reads a --[[ comment as a line comment. It departs on a string
+// left open, which ends at its line.
 func luaSpans(code string) lex {
 	l := newLex(code)
 	x := &l
@@ -79,13 +80,18 @@ func luaSpans(code string) lex {
 			if e := luaEscape(s, i); e >= 0 {
 				x.emit(chroma.LiteralStringEscape, i, e)
 				n, ok = e-i, true
+			} else if s[i] == '\n' {
+				// A departure: a string left open ends at its line, where
+				// chroma runs on to the next quote.
+				pop()
+				n, ok = 0, true
 			} else if s[i] == q {
 				x.emit(t, i, i+1)
 				pop()
 				n, ok = 1, true
 			} else if s[i] != '\\' {
 				e := i
-				for e < len(s) && s[e] != '\\' && s[e] != q {
+				for e < len(s) && s[e] != '\\' && s[e] != q && s[e] != '\n' {
 					e++
 				}
 				x.emit(t, i, e)

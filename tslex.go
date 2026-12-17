@@ -361,14 +361,7 @@ func (t *tsLex) root(s string, i int, stack *[]tsState) (int, bool) {
 	}
 	switch ch {
 	case '"', '\'':
-		if e := tsString(s, i); e >= 0 {
-			typ := chroma.LiteralStringDouble
-			if ch == '\'' {
-				typ = chroma.LiteralStringSingle
-			}
-			t.emit(typ, i, e)
-			return e - i, true
-		}
+		return t.str(s, i), true
 	case '`':
 		t.emit(chroma.LiteralStringBacktick, i, i+1)
 		*stack = append(*stack, tsInterp)
@@ -380,6 +373,19 @@ func (t *tsLex) root(s string, i int, stack *[]tsState) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// str emits the quoted string at i and returns its length. A departure: a
+// string left open ends at its line, where chroma runs on to the next
+// quote.
+func (t *tsLex) str(s string, i int) int {
+	e, _ := lineString(s, i, true)
+	typ := chroma.LiteralStringDouble
+	if s[i] == '\'' {
+		typ = chroma.LiteralStringSingle
+	}
+	t.emit(typ, i, e)
+	return e - i
 }
 
 // module is \b(module)(\s+)("[\w\./@]+")(\s+); the caller checked \b.
@@ -417,14 +423,7 @@ func (t *tsLex) tag(s string, i int, stack *[]tsState) (int, bool) {
 		t.emit(chroma.Punctuation, i, i+1)
 		return 1, true
 	case '"', '\'':
-		if e := tsString(s, i); e >= 0 {
-			typ := chroma.LiteralStringDouble
-			if ch == '\'' {
-				typ = chroma.LiteralStringSingle
-			}
-			t.emit(typ, i, e)
-			return e - i, true
-		}
+		return t.str(s, i), true
 	case '`':
 		t.emit(chroma.LiteralStringBacktick, i, i+1)
 		*stack = append(*stack, tsInterp)

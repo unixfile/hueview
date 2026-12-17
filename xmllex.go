@@ -10,17 +10,25 @@ import (
 // chroma's lexers/embedded/xml.xml, with dot_all; this follows them state
 // by state, quirks included: an attribute without a value is errors, one
 // a character each, and a value after = runs to the next space or >,
-// < included.
+// < included. It departs on the first DOCTYPE, whose internal subset
+// chroma's <![^>]*> cuts at its first >.
 func xmlSpans(code string) lex {
 	l := newLex(code)
 	x := &l
 	s := code
 	st := xmlRoot
+	doctype := false // a <!DOCTYPE has been met
 	for i := 0; i < len(s); {
 		e := -1
 		switch st {
 		case xmlRoot:
-			e, st = xmlRootStep(x, s, i)
+			if !doctype && strings.HasPrefix(s[i:], "<!DOCTYPE") {
+				doctype = true
+				e = xmlDoctype(x, s, i)
+			}
+			if e < 0 {
+				e, st = xmlRootStep(x, s, i)
+			}
 		case xmlComment:
 			// [^-]+, --> and -, all comment
 			switch {
@@ -157,6 +165,87 @@ func xmlRootStep(x *lex, s string, i int) (int, xmlState) {
 		return g[6], xmlRoot
 	}
 	return -1, xmlRoot
+}
+
+// xmlDoctype lexes a DOCTYPE with an internal subset at i, as tree-sitter
+// reads it: one declaration from <!DOCTYPE to the > after the subset's ],
+// with the subset's comments as comments. It returns where it ends, or -1
+// where there is no subset or it does not close, and emits nothing then.
+func xmlDoctype(x *lex, s string, i int) int {
+	// <!DOCTYPE\s, then quoted strings or [^"'\[<>] up to the [
+	r, n := runeAt(s, i+9)
+	if n == 0 || !isSpace(r) {
+		return -1
+	}
+	k := xmlQuoted(s, i+9+n, "[<>")
+	if k < 0 || k >= len(s) || s[k] != '[' {
+		return -1
+	}
+	k++
+	var comments [][2]int
+	for k < len(s) {
+		switch {
+		case strings.HasPrefix(s[k:], "<!--"):
+			c := strings.Index(s[k+4:], "-->")
+			if c < 0 {
+				return -1
+			}
+			comments = append(comments, [2]int{k, k + 4 + c + 3})
+			k += 4 + c + 3
+		case strings.HasPrefix(s[k:], "<?"):
+			c := strings.Index(s[k+2:], "?>")
+			if c < 0 {
+				return -1
+			}
+			k += 2 + c + 2
+		case strings.HasPrefix(s[k:], "<!"):
+			// a declaration: quoted strings or [^"'>] up to its >
+			k = xmlQuoted(s, k+2, ">")
+			if k < 0 || k >= len(s) {
+				return -1
+			}
+			k++
+		case s[k] == ']':
+			e := spaceEnd(s, k+1)
+			if e >= len(s) || s[e] != '>' {
+				return -1
+			}
+			at := i
+			for _, c := range comments {
+				x.emit(chroma.CommentPreproc, at, c[0])
+				x.emit(chroma.Comment, c[0], c[1])
+				at = c[1]
+			}
+			x.emit(chroma.CommentPreproc, at, e+1)
+			return e + 1
+		case s[k] == '<' || s[k] == '>':
+			return -1
+		default:
+			k++
+		}
+	}
+	return -1
+}
+
+// xmlQuoted skips quoted strings and other bytes from i and returns the
+// first byte of stop outside quotes, len(s) at the end, or -1 for a quote
+// that does not close.
+func xmlQuoted(s string, i int, stop string) int {
+	for i < len(s) {
+		switch c := s[i]; {
+		case c == '"' || c == '\'':
+			e := strings.IndexByte(s[i+1:], c)
+			if e < 0 {
+				return -1
+			}
+			i += 1 + e + 1
+		case strings.IndexByte(stop, c) >= 0:
+			return i
+		default:
+			i++
+		}
+	}
+	return i
 }
 
 // xmlTagEnd matches /?\s*> at i and returns where it ends, or -1.

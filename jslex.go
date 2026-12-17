@@ -180,14 +180,15 @@ func (j *jsLex) step(i int, interp bool) int {
 	}
 	switch c {
 	case '"', '\'':
-		if e := jsString(s, i); e > i {
-			t := chroma.LiteralStringDouble
-			if c == '\'' {
-				t = chroma.LiteralStringSingle
-			}
-			j.emit(t, i, e)
-			return e
+		// A departure: a string left open ends at its line, where chroma
+		// runs on to the next quote.
+		e, _ := lineString(s, i, true)
+		t := chroma.LiteralStringDouble
+		if c == '\'' {
+			t = chroma.LiteralStringSingle
 		}
+		j.emit(t, i, e)
+		return e
 	case '`':
 		return j.template(i)
 	}

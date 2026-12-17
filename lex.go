@@ -176,6 +176,27 @@ func slowWord(r rune) bool {
 		r == '\u200c' || r == '\u200d'
 }
 
+// lineString ends the string that opens with the quote at i, for the
+// languages whose strings end at their line: at the first quote no
+// backslash escapes, closed, or else at the end of its line, open. A
+// backslash escapes a line end, and the string goes on, where escapedLF.
+func lineString(s string, i int, escapedLF bool) (end int, closed bool) {
+	q := s[i]
+	for k := i + 1; k < len(s); k++ {
+		switch s[k] {
+		case '\\':
+			if k+1 < len(s) && (s[k+1] != '\n' || escapedLF) {
+				k++
+			}
+		case q:
+			return k + 1, true
+		case '\n':
+			return k, false
+		}
+	}
+	return len(s), false
+}
+
 // lineEnd returns the index of the next newline at or after i, or the end.
 func lineEnd(s string, i int) int {
 	for i < len(s) && s[i] != '\n' {

@@ -26,8 +26,9 @@ import (
 // HUEVIEW_LEXCHECK names the files and directories to compare, eg
 // HUEVIEW_LEXCHECK=/usr/lib/python3.11; without it the test is skipped. It
 // reports the share of bytes that differ per language, the types they
-// differ in with an example, and the files with the most of them. Bytes in
-// a departure doc/speed.md lists count apart.
+// differ in with an example, and the files with the most of them. chroma's
+// side is refLexer's, with the departures doc/speed.md lists; bytes in Go's
+// count apart.
 func TestOwnLexersMatchChroma(t *testing.T) {
 	roots := strings.Fields(os.Getenv(envPrefix + "LEXCHECK"))
 	if len(roots) == 0 {
@@ -56,7 +57,7 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 		if err != nil || len(b) > maxCode || !isText(b) {
 			return
 		}
-		it, err := chroma.Coalesce(lexer).Tokenise(nil, string(b))
+		it, err := chroma.Coalesce(refLexer(lexer)).Tokenise(nil, string(b))
 		if err != nil {
 			return
 		}
@@ -239,7 +240,8 @@ func diffChroma(l chroma.Lexer, code string, toks []chroma.Token) string {
 }
 
 // The own lexers give every byte of these samples the type chroma gives
-// it; TestOwnLexersMatchChroma checks whole trees when asked.
+// it, with the listed departures; TestOwnLexersMatchChroma checks whole
+// trees when asked.
 func TestOwnLexersSamples(t *testing.T) {
 	for _, c := range []struct{ name, src string }{
 		{"a.py", "#!/usr/bin/env python3\nfrom . import x as y, z\nimport os.path\n\n@dataclass\nclass A(B):\n" +
@@ -280,7 +282,7 @@ func TestOwnLexersSamples(t *testing.T) {
 			"  t &amp; &e; & x<![CDATA[ <y> ]]>\n  <e/><f / ><g\n  h=\"i\nj\"/>\n</r:a >\n< /k>\n<l m=>n</l>\n"},
 	} {
 		l := codeLexer(c.name)
-		it, err := chroma.Coalesce(l).Tokenise(nil, c.src)
+		it, err := chroma.Coalesce(refLexer(l)).Tokenise(nil, c.src)
 		if err != nil {
 			t.Fatal(err)
 		}

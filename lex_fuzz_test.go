@@ -72,7 +72,7 @@ func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds .
 			return
 		}
 		start := time.Now()
-		it, err := chroma.Coalesce(lexer).Tokenise(nil, src)
+		it, err := chroma.Coalesce(refLexer(lexer)).Tokenise(nil, src)
 		if err != nil {
 			return
 		}
@@ -174,7 +174,7 @@ func FuzzTSTokens(f *testing.F) {
 }
 
 func FuzzJSONChroma(f *testing.F) {
-	fuzzChroma(f, "a.json", "{\"a\": [1, -2.5e3, true, null, \"x\\\"y\"], // c\n \"b\": {}}\n", "[1, 2", "{1: 2}", "\"\\", "0123", "-", "// c", "{\"a\":1}}")
+	fuzzChroma(f, "a.json", "{\"a\": [1, -2.5e3, true, null, \"x\\\"y\"], // c\n \"b\": {}}\n", "[1, 2", "{1: 2}", "\"\\", "0123", "-", "// c", "{\"a\":1}}", "{\"\"\"\\\n\"")
 }
 
 func FuzzJSONTokens(f *testing.F) {
@@ -329,8 +329,12 @@ func FuzzMarkdownTokens(f *testing.F) {
 // language chroma looks up as Go.
 func mdFencesGo(src string) bool {
 	for _, line := range strings.Split(src, "\n") {
-		if name, ok := strings.CutPrefix(line, "```"); ok && name != "" && lexers.Get(name) == lexers.Go {
-			return true
+		if rest, ok := strings.CutPrefix(line, "```"); ok {
+			rest = strings.TrimLeft(rest, " \t")
+			name := rest[:wordEnd(rest, 0, isFenceNameRune)]
+			if name != "" && lexers.Get(name) == lexers.Go {
+				return true
+			}
 		}
 	}
 	return false

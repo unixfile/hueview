@@ -9,7 +9,8 @@ import (
 // jsonTokens lexes JSON as chroma's JSON lexer does. Its rules live in
 // chroma's lexers/embedded/json.xml; this follows them, quirks included:
 // a value where a key belongs is an error, a comment needs a newline to
-// end it, and a number may run on in any script's digits.
+// end it, and a number may run on in any script's digits. It departs on a
+// string left open, which ends at its line.
 func jsonSpans(code string) lex {
 	j := &jsonLex{lex: newLex(code)}
 	s := code
@@ -23,6 +24,18 @@ func jsonSpans(code string) lex {
 		case jsonObject:
 			n, ok = j.object(s, i, &stack)
 		case jsonAttribute:
+			if s[i] == '"' {
+				// An open value most often took its line's comma, so the
+				// pair ends with it.
+				if e, closed := lineString(s, i, true); !closed {
+					j.emit(chroma.LiteralStringDouble, i, e)
+					if strings.HasSuffix(strings.TrimRight(s[i:e], " \t"), ",") {
+						stack = stack[:len(stack)-1]
+					}
+					n, ok = e-i, true
+					break
+				}
+			}
 			if n, ok = j.value(s, i, &stack); ok {
 				break
 			}
@@ -126,10 +139,9 @@ func (j *jsonLex) value(s string, i int, stack *[]jsonState) (int, bool) {
 		return e - i, true
 	}
 	if s[i] == '"' {
-		if e := tsString(s, i); e >= 0 {
-			j.emit(chroma.LiteralStringDouble, i, e)
-			return e - i, true
-		}
+		e, _ := lineString(s, i, true)
+		j.emit(chroma.LiteralStringDouble, i, e)
+		return e - i, true
 	}
 	if n, ok := j.spaceOrComment(s, i); ok {
 		return n, ok
@@ -154,11 +166,14 @@ func (j *jsonLex) object(s string, i int, stack *[]jsonState) (int, bool) {
 	}
 	switch s[i] {
 	case '"':
-		if e := tsString(s, i); e >= 0 {
-			j.emit(chroma.NameTag, i, e)
+		// An open key ends at its line and starts no pair, since the next
+		// line most often holds a key.
+		e, closed := lineString(s, i, true)
+		j.emit(chroma.NameTag, i, e)
+		if closed {
 			*stack = append(*stack, jsonAttribute)
-			return e - i, true
 		}
+		return e - i, true
 	case '}':
 		j.emit(chroma.Punctuation, i, i+1)
 		*stack = (*stack)[:len(*stack)-1]

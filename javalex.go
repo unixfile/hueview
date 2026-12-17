@@ -12,7 +12,8 @@ import (
 // word and a space come before it, and the words before a method's name
 // are lexed again on their own. Chroma's regex engine reads [^\W\d] as
 // \w, so a digit starts a name: 0 and 1.5 are names, and the number rules
-// never match.
+// never match. It departs on strings: one left open ends at its line, and
+// a text block may have blanks after its opening quotes.
 func javaSpans(code string) lex {
 	j := &javaLex{lex: newLex(code)}
 	j.run(code, 0, len(code))
@@ -96,6 +97,13 @@ func (j *javaLex) run(s string, base, end int) {
 				n, ok = e-i, true
 			}
 		case jvMultiline, jvString:
+			if top == jvString && s[i] == '\n' {
+				// A departure: a string left open ends at its line, where
+				// chroma runs on to the next quote.
+				stack = stack[:len(stack)-1]
+				n, ok = 0, true
+				break
+			}
 			if top == jvMultiline && strings.HasPrefix(s[i:], `"""`) {
 				j.emit(chroma.LiteralString, base+i, base+i+3)
 				stack = stack[:len(stack)-1]
@@ -117,7 +125,7 @@ func (j *javaLex) run(s string, base, end int) {
 				j.emit(chroma.LiteralString, base+i, base+i+n)
 			default:
 				e := i
-				for e < len(s) && s[e] != '\\' && s[e] != '"' {
+				for e < len(s) && s[e] != '\\' && s[e] != '"' && (s[e] != '\n' || top == jvMultiline) {
 					e++
 				}
 				j.emit(chroma.LiteralString, base+i, base+e)
@@ -297,10 +305,10 @@ func (j *javaLex) root(s string, base, i int, stack *[]javaState) (int, bool) {
 			return k - i, true
 		}
 	}
-	if strings.HasPrefix(s[i:], "\"\"\"\n") {
-		emit(chroma.LiteralString, i, i+4)
+	if e := javaTextBlock(s, i); e >= 0 {
+		emit(chroma.LiteralString, i, e)
 		push(jvMultiline)
-		return 4, true
+		return e - i, true
 	}
 	if ch == '"' {
 		emit(chroma.LiteralString, i, i+1)
@@ -351,6 +359,24 @@ func (j *javaLex) root(s string, base, i int, stack *[]javaState) (int, bool) {
 		return 1, true
 	}
 	return 0, false
+}
+
+// javaTextBlock matches """[ \t\f]*\n at i, a text block's opening, and
+// returns where it ends, or -1. chroma's rule takes no blanks before the
+// line end; Java does, and with strings that end at their line, such a
+// block would lex as code.
+func javaTextBlock(s string, i int) int {
+	if !strings.HasPrefix(s[i:], `"""`) {
+		return -1
+	}
+	k := i + 3
+	for k < len(s) && (s[k] == ' ' || s[k] == '\t' || s[k] == '\f') {
+		k++
+	}
+	if k < len(s) && s[k] == '\n' {
+		return k + 1
+	}
+	return -1
 }
 
 // javaChar matches '\\.'|'[^\\]'|'\\u[0-9a-fA-F]{4}' at i, where . takes
