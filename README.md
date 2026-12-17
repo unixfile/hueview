@@ -1,56 +1,42 @@
 # hueview
 
-hueview lexes source code into chroma's tokens for 25 languages, at 0.1 to 2.5 µs a line where chroma takes 2 to 140. Other languages go through chroma. It is for Go programs that highlight whole files at once, eg a server that renders code pages or a static site build.
+hueview is a fast syntax highlighter: a command, `huvu`, and a Go library. It takes 0.1 to 2.5 µs a line in 25 languages, where [chroma](https://github.com/alecthomas/chroma) takes 2 to 140, and gives the same colours but for a few [listed differences](doc/speed.md). Other languages go through chroma. `huvu --time` shows the difference on a file of your own, here one of hueview's:
 
-Its lexers started in [dirview](https://github.com/unixfile/dirview), which colours a code page within 5 ms. It is MIT licensed; the lexers follow chroma's rules, which follow Pygments, so `NOTICE` carries both notices.
+```
+$ huvu --time jslex.go
+chroma_us_line 51.43
+hueview_us_line 0.45
+lang Go
+lines 428
+own yes
+speedup 115.2
+```
+
+The library is for Go programs that highlight whole files at once, eg a server that renders code pages or a static site build. The lexers started in [dirview](https://github.com/unixfile/dirview), which colours a code page within 5 ms.
 
 ## Install
 
-```
-go get github.com/unixfile/hueview
-```
-
-It needs Go 1.26 and no C compiler. Its one dependency is [chroma](https://github.com/alecthomas/chroma).
-
-The command `huvu` installs with:
+hueview needs Go 1.26 and no C compiler. The command:
 
 ```
 go install github.com/unixfile/hueview/cmd/huvu@latest
 ```
 
+The library, whose one dependency is chroma:
+
+```
+go get github.com/unixfile/hueview
+```
+
 ## Usage
 
-`Tokens` lexes with hueview's lexer for a chroma lexer, or with chroma's where hueview has none:
+`huvu` colours files, or stdin, in the terminal:
 
-```go
-toks := hueview.Tokens(lexers.Get("python"), src)
 ```
-
-`Lexer` wraps a chroma lexer, so it fits wherever chroma takes one, eg its HTML formatter:
-
-```go
-it, err := hueview.Lexer(lexers.Get("python")).Tokenise(nil, src)
-if err != nil {
-	return err
-}
-return html.New().Format(w, styles.Get("github"), it)
+huvu main.go
+huvu --numbers *.go | less -R
+git show HEAD:main.go | huvu --lang=go
 ```
-
-`Spans` gives the own lexer's tokens as offsets into the source, so a program that writes its own HTML makes no token strings. It reports false for a language without an own lexer; `Tokens` then gives chroma's:
-
-```go
-src, spans, ok := hueview.Spans(lexers.Get("python"), code)
-if !ok {
-	return writeTokens(hueview.Tokens(lexers.Get("python"), code))
-}
-for _, sp := range spans {
-	write(sp.Type, src[sp.Start:sp.End])
-}
-```
-
-### huvu
-
-`huvu` colours source files in the terminal, or times hueview against chroma on one. Without FILE it reads stdin; run with neither a FILE nor anything piped in, it prints the usage and exits with E22:
 
 ```
 Usage:
@@ -78,27 +64,25 @@ Options:
   -V, --version  print where and from which commit huvu was built
 ```
 
-```
-huvu main.go
-huvu --numbers *.go | less -R
-huvu --time main.go
-git show HEAD:main.go | huvu --lang=go
+### As a library
+
+`Lexer` puts hueview's lexer behind a chroma lexer, so a program that uses chroma keeps its styles and formatters:
+
+```go
+it, err := hueview.Lexer(lexers.Get("python")).Tokenise(nil, src)
+if err != nil {
+	return err
+}
+return html.New().Format(w, styles.Get("github"), it)
 ```
 
-`--time` prints keyval, eg for one of hueview's own files:
-
-```
-chroma_us_line 41.27
-hueview_us_line 0.43
-lang Go
-lines 161
-own yes
-speedup 94.9
-```
-
-`--numbers` puts each line's number in a margin, in the colour chroma gives the style's line numbers; tabs then become spaces, so indentation keeps its stops. `own no` means hueview has no lexer of its own for the language, so both times are chroma's. Colours are 24-bit where `COLORTERM` says the terminal takes them, else 256, in chroma's monokai style unless `--style` names another of chroma's 74. Without `--style`, huvu asks the terminal for its background colour and takes monokailight when it is light; a terminal that does not answer gets monokai. On a terminal, huvu also paints the style's background under every line, to the right edge; piped output keeps the text colours only, so `less -R` and other readers get no codes they cannot show.
+A language hueview has no lexer for keeps chroma's. `Tokens` and `Spans` give the tokens without a formatter; see [the library](doc/library.md).
 
 ## Docs
 
+- [huvu](doc/huvu.md): how it picks the language, the colours and the background, and what `--time` prints
+- [The library](doc/library.md): `Lexer`, `Tokens` and `Spans`
 - [Languages and speed](doc/speed.md): the 25 languages, their speed against chroma, and how closely they match it
 - [Testing](doc/testing.md): the tests, the comparison with chroma and the fuzz targets
+
+hueview is MIT licensed. Its lexers follow chroma's rules, which follow Pygments', so `NOTICE` carries both notices.
