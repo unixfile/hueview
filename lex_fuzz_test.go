@@ -242,7 +242,14 @@ func FuzzPHPTokens(f *testing.F) {
 }
 
 func FuzzCSChroma(f *testing.F) {
-	fuzzChroma(f, "a.cs", "using System.Linq;\nnamespace A.B\n{\n    [Serializable]\n    public sealed class C : D\n    {\n        /// doc\n        public int? X { get; set; } = 0x1F + 1.5e3f + 'c' + '\\n';\n        string s = @\"a\"\"b\" + $\"{x}\" + \"q\\\"\";\n#region r\n        extern alias Y; global::Z z;\n    }\n}\n", "\"abc", "@\"a\"\"", "'''", "using (x)", "/* x")
+	fuzzChroma(f, "a.cs", "using System.Linq;\nnamespace A.B\n{\n    [Serializable]\n    public sealed class C : D\n    {\n        /// doc\n        public int? X { get; set; } = 0x1F + 1.5e3f + 'c' + '\\n';\n        string s = @\"a\"\"b\" + $\"{x}\" + \"q\\\"\";\n#region r\n        extern alias Y; global::Z z;\n    }\n}\n", "\"abc", "@\"a\"\"", "'''", "using (x)", "/* x",
+		"\"\"\"\n a \"\" b\n \"\"\"u8 + $$\"\"\"{a} {{b[\"c\"]:D2}}\"\"\" + \"\"\"a", "$\"a {{ {b:C\\\"} {$\"{c}\"} {d('}', @\"}\")} \\\" \" + @$\"a\"\"{b}\" + $@\"{c:\"\"}\"", "$\"{a /* } */ // }\n}\"", "$\"{'a\nb\" $\"{\"a\nb",
+		"0b1_0UL + 0x_FFu + 1_0.5e-1_0m + .5f + 1..2 + 1.A + 3D + '\\u0041' + '\\x4' + '\\U0001F600'",
+		"// c\n[assembly: A]\n[A(\"]\", B = new[] { 1 })] [B]\n[C] // d\n#if x [\npublic int F(\n  [D] int a) => x switch {\n  [a, b] => 1 };\nvar a = \"b\n[A]\nint c;\nx =\n  [a, b];\nreturn\n  [A] (x) => x[\n  0];",
+		"using var a = b; using static A.B; record struct C(int x); record class D where T : class\n where U : struct where V { record = record.x; }",
+		"int A { [A] get; private set => x = F(value, value: value); }\nevent E F { add { a[value] = value; } remove => b(value); }\nvalue = set.add;",
+		"var q = from a in b join c in d on a.x equals c.x into e let f = -a where (f) orderby f descending, a ascending group f by a into g select !g; select(a); from.x = group; (A)select(b);",
+		"async (a) => await b; await.c; yield return d; yield = e; partial void F(); partial = async; static partial (int, int) G();", "a->get; b::set { ; c..value;")
 }
 
 func FuzzCSTokens(f *testing.F) {

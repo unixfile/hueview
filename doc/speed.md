@@ -18,7 +18,7 @@ Lexing time in µs a line:
 | YAML | 0.3 | 10 |
 | Ruby | 0.9 | 86 |
 | PHP | 0.4 | 18 |
-| C# | 0.5 | 21 |
+| C# | 0.3 | 20 |
 | Kotlin | 1.2 | 31 |
 | Nix | 2.0 | 60 |
 | TOML | 0.2 | 8 |
@@ -32,7 +32,7 @@ Lexing time in µs a line:
 
 These are medians of five runs of `BenchmarkLex` on 2026-12-17, on a laptop's Core i7-10510U, with chroma v2.27.0 and Go 1.27.1. Each language is timed on one file from a public project, 226 to 1,201 lines long; `testdata/bench` holds the files, and its `SOURCES` names where each is from. The time a line depends on the file, so compare the columns rather than the rows. [Testing](testing.md) says how to run it.
 
-Each lexer but Go's follows chroma's rule file for its language, quirks included, except for the departures below; Go's uses the standard library's scanner and types its tokens as chroma does. A check on 2026-12-17 compared the token type of every byte with chroma's over 33,638 files, 136 MB, in the 24 languages but Go. Only Go blocks in four Markdown files differed, outside the departures below; each holds broken code. The corpus came from one machine's system files and package caches, so some languages are thin: 33 Rust files, 32 Java, 12 C#, seven Nix and one Kotlin. An earlier check in dirview, on 2026-12-09, covered 466 MB but compared only about 20 groups of types. It missed that the Python and JavaScript lexers gave a plain string type where chroma names the quote, and that Python's gave `self`, exceptions and `%s` the types of other names and text.
+Each lexer but Go's follows chroma's rule file for its language, quirks included, except for the departures below; Go's uses the standard library's scanner and types its tokens as chroma does. A check on 2026-12-17 compared the token type of every byte with chroma's over 33,638 files, 136 MB, in the 24 languages but Go. Only Go blocks in four Markdown files differed, outside the departures below; each holds broken code. The corpus came from one machine's system files and package caches, so some languages are thin: 33 Rust files, 32 Java, seven Nix and one Kotlin. C# has had a check of its own since; see below. An earlier check in dirview, on 2026-12-09, covered 466 MB but compared only about 20 groups of types. It missed that the Python and JavaScript lexers gave a plain string type where chroma names the quote, and that Python's gave `self`, exceptions and `%s` the types of other names and text.
 
 Go's lexer was checked the same day over 27,313 files, 384 MB, Go's own source tree among them. It differed only on 4,974 bytes in these departures, where tree-sitter's Go grammar shows chroma wrong:
 
@@ -49,6 +49,19 @@ Markdown's lexer was checked on 2026-12-16 over 2,876 files, 35 MB, by group for
 A fence departs too. Chroma v2.27.0 takes a fence only when nothing or one word of letters, digits and underscores follows its three backticks, so ` ```rust,ignore `, ` ```css interactive-example ` and ` ```c++ ` are not fences to it. Their backticks then pair with later ones as inline code, and the prose between comes out as code. hueview takes any info string without a backtick, as tree-sitter's Markdown grammar does, and names the block's lexer by the letters, digits and `#+.-` at its start. Chroma merged the same rule on 2026-12-17, after v3.1.1. Indented fences, fences of tildes and fences longer than three backticks still follow chroma.
 
 XML's lexer was checked on 2026-12-17 over 81,691 files, 264 MB, 73,674 of them SVG, by group. No byte differed from chroma. One departure came after: chroma ends a DOCTYPE at its first `>`, which with an internal subset, eg `<!DOCTYPE r [ <!ENTITY e "x"> ]>`, lies inside the subset. hueview lexes a document's first DOCTYPE whose subset closes as one declaration to its `]>`, with the subset's comments as comments, as tree-sitter's XML grammar reads it.
+
+## C#
+
+C#'s lexer departs the most, because chroma's rules predate much of the language. Each departure follows Roslyn, the C# compiler's own parser. A check on 2026-12-17 set hueview against it over 6,076 files, 109 MB without blanks: the sources of Jellyfin, Newtonsoft.Json and Roslyn, and Roslyn's tests. The two agree on where every string, character and number starts and ends, but for the code in an interpolated string's holes. Over the 6,062 files of at most 1 MB, no byte differs from chroma with these rules changed:
+
+- Strings. Raw strings, `"""a "b" c"""`, lex as strings in every form, with any number of quotes and dollars, on one line or over several. An interpolated string runs to its own closing quote, past `\"` and past the strings in its holes, as in `$"{d["a"]}"`; `@$"` opens one as `$@"` does. The suffix `u8` belongs to its string. An interpolated string is one token, the code in its holes included, as in chroma.
+- Characters written with more than one digit, eg `'\u0041'`.
+- Numbers. The suffixes `m`, `u` and `UL`, binary numbers, underscores in hexadecimal and fractions, and `.5` lex as one number, and the dots in `1..5` and `1.ToString()` belong to no number.
+- Attributes. A line that starts with `[` holds an attribute only where one can stand and a declaration, a lambda or another attribute follows, or it names a target like `assembly:`. A list or an index there lexes as code. An attribute runs to its own `]`, past any inside it, and more may follow on its line. Chroma colours none of the attributes inside a line, eg `F([A] int x)`, and hueview follows it.
+- Declarations. `var` after `using` is a type and no namespace, the name after `using static` is a namespace, and the `struct` or `class` after `record` is a keyword and no name. A `where` after the constraint `class` or `struct` is a keyword too.
+- Words that are keywords in some places only: `get`, `set`, `init`, `add`, `remove`, `value`, `alias`, `record`, `partial`, `async`, `await`, `yield` and the words of queries, eg `from`, `group` and `select`. Elsewhere they are names, eg `var value = group.Key`. `value` is a keyword in a setter's body. `thenby` is no word of C#, so it is always a name.
+
+What still differs from Roslyn is mostly the names of types, which chroma leaves plain.
 
 ## Broken code
 

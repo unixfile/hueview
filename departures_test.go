@@ -66,7 +66,11 @@ func refOwn(l chroma.Lexer) chroma.Lexer {
 	if p := refRewrites[rl.Config().Name]; p != nil {
 		p(rules)
 	}
-	return chroma.MustNewLexer(rl.Config(), func() chroma.Rules { return rules })
+	ref := chroma.MustNewLexer(rl.Config(), func() chroma.Rules { return rules })
+	if rl.Config().Name == "C#" {
+		return csRef{ref}
+	}
+	return ref
 }
 
 // replaceRule puts with in place of the rule of state whose pattern is
@@ -133,6 +137,7 @@ const (
 
 // refRewrites rewrites the rules of each lexer, by chroma's name for it.
 var refRewrites = map[string]func(chroma.Rules){
+	"C#":         csRefRules,
 	"JavaScript": func(r chroma.Rules) { replaceStrings(r, "root", true) },
 	"TypeScript": func(r chroma.Rules) {
 		replaceStrings(r, "root", true)
@@ -258,6 +263,42 @@ func TestListedDepartures(t *testing.T) {
 		{"a.json", "{\"a,\n \"c\": 1}\n", "\"c\"", chroma.NameTag, false},
 		{"a.css", "a { content: \"b;\n  color: red;\n}\n", "color", chroma.Keyword, false},
 		{"a.css", "a { src: format(\"woff);\n  color: red;\n}\n", "color", chroma.Keyword, false},
+		// C#'s strings and characters.
+		{"a.cs", "var s = \"\"\"\n  a \"b\" c\n  \"\"\";\n", "  a \"b\" c\n", chroma.LiteralString, false},
+		{"a.cs", "var s = \"\"\"\"a \"\"\" c\"\"\"\"u8;\n", "c\"\"\"\"u8", chroma.LiteralString, false},
+		{"a.cs", "var s = $$\"\"\"{\"a\": {{x}}}\"\"\";\n", "{\"a\": {{x}}}", chroma.LiteralString, false},
+		{"a.cs", "var s = $\"a \\\"b\\\" {x}\";\n", "b", chroma.LiteralString, false},
+		{"a.cs", "var s = $\"{d[\"a\"]} b\";\n", "[\"a\"]", chroma.LiteralString, false},
+		{"a.cs", "var s = @$\"a\\\";\nint b;\n", "a\\\"", chroma.LiteralString, false},
+		{"a.cs", "var s = $\"a {b\";\nint c;\n", "int", chroma.KeywordType, true},
+		{"a.cs", "var s = \"a\"u8;\n", "u8", chroma.LiteralString, false},
+		{"a.cs", "var c = '\\u0041';\n", "u0041", chroma.LiteralStringChar, false},
+		// C#'s numbers.
+		{"a.cs", "x = 1_0.5m;\n", "1_0.5m", chroma.LiteralNumber, false},
+		{"a.cs", "x = 10UL;\n", "10UL", chroma.LiteralNumber, false},
+		{"a.cs", "x = 0xFF_FFu;\n", "0xFF_FFu", chroma.LiteralNumber, false},
+		{"a.cs", "x = 0b1010_0101;\n", "0b1010_0101", chroma.LiteralNumber, false},
+		{"a.cs", "x = a[1..5];\n", "..", chroma.Punctuation, false},
+		{"a.cs", "x = .5;\n", ".5", chroma.LiteralNumber, false},
+		// C#'s attributes, and lists that are none.
+		{"a.cs", "F(\n    [a, b],\n    c);\n", "a", chroma.Name, false},
+		{"a.cs", "[A(\"]\")]\nclass C { }\n", "[A(\"]\")]", chroma.NameAttribute, false},
+		{"a.cs", "[A] [B]\nclass C { }\n", "[B]", chroma.NameAttribute, false},
+		{"a.cs", "[assembly: A]\n", "[assembly: A]", chroma.NameAttribute, true},
+		// C#'s declarations.
+		{"a.cs", "using var f = F();\n", "var", chroma.KeywordType, false},
+		{"a.cs", "using static System.Math;\n", "System.Math", chroma.NameNamespace, false},
+		{"a.cs", "record struct P(int X);\n", "P", chroma.NameClass, false},
+		{"a.cs", "  : class\n  where U : new() { }\n", "where", chroma.Keyword, false},
+		// Words that are keywords in C# in some places only.
+		{"a.cs", "var value = 1;\n", "value", chroma.Name, false},
+		{"a.cs", "int P { set { x = value; } }\n", "value", chroma.Keyword, true},
+		{"a.cs", "int P { set => x = F(a) + value; }\n", "value", chroma.Keyword, true},
+		{"a.cs", "foreach (var group in x) { }\n", "group", chroma.Name, false},
+		{"a.cs", "var q = from x in y group x by x.Z;\n", "group", chroma.Keyword, true},
+		{"a.cs", "F(from, to);\n", "from", chroma.Name, false},
+		{"a.cs", "set.Add(1);\n", "set", chroma.Name, false},
+		{"a.cs", "if (record is null) { }\n", "record", chroma.Name, false},
 	} {
 		l := codeLexer(c.name)
 		toks := Tokens(l, c.src)

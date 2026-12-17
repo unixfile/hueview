@@ -117,7 +117,7 @@ var brokenSamples = map[string]brokenSpread{
 	"Makefile":   {0, 0, 1, 2},
 	"a.c":        {0, 9, 1, 1},
 	"a.cpp":      {0, 0, 2, 1},
-	"a.cs":       {0, 0, 2, 1},
+	"a.cs":       {0, 0, 1, 1},
 	"a.css":      {0, 4, 5, 4},
 	"a.go":       {0, 7, 0, 7},
 	"a.html":     {0, 0, 1, 8},
