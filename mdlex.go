@@ -245,7 +245,7 @@ func (m mdLex) code(l chroma.Lexer, from, to int) {
 		return
 	}
 	code := m.s[from:to]
-	it, err := l.Tokenise(nil, code)
+	it, err := unstuck{l}.Tokenise(nil, code)
 	if err != nil {
 		m.emit(chroma.Text, from, to)
 		return

@@ -10,13 +10,14 @@ import (
 )
 
 // Tokens lexes code with hueview's lexer for chroma's lexer l, or with l
-// where hueview has none. Line ends come out as \n, as chroma gives them.
+// where hueview has none, behind a guard against a rule that loops
+// forever. Line ends come out as \n, as chroma gives them.
 func Tokens(l chroma.Lexer, code string) []chroma.Token {
 	if own := ownLexers[l]; own != nil {
 		x := lexFile(own, ensureLF(code))
 		return x.tokens()
 	}
-	it, err := chroma.Coalesce(l).Tokenise(nil, code)
+	it, err := chroma.Coalesce(unstuck{l}).Tokenise(nil, code)
 	if err != nil {
 		return []chroma.Token{{Type: chroma.Text, Value: code}}
 	}
@@ -46,12 +47,13 @@ func Spans(l chroma.Lexer, code string) (src string, spans []Span, ok bool) {
 }
 
 // Lexer returns chroma's lexer l with hueview's lexer behind its
-// Tokenise, so it fits wherever chroma takes a lexer, eg a formatter. It
-// returns l itself where hueview has no lexer for it.
+// Tokenise, so it fits wherever chroma takes a lexer, eg a formatter.
+// Where hueview has no lexer for it, it returns l behind a guard against
+// a rule that loops forever.
 func Lexer(l chroma.Lexer) chroma.Lexer {
 	own := ownLexers[l]
 	if own == nil {
-		return l
+		return unstuck{l}
 	}
 	return &lexer{l, own}
 }
@@ -68,7 +70,7 @@ type lexer struct {
 // kept as they are goes to chroma's lexer.
 func (l *lexer) Tokenise(o *chroma.TokeniseOptions, text string) (chroma.Iterator, error) {
 	if o != nil && (o.State != "" && o.State != "root" || o.Nested || !o.EnsureLF && strings.Contains(text, "\r")) {
-		return l.Lexer.Tokenise(o, text)
+		return unstuck{l.Lexer}.Tokenise(o, text)
 	}
 	x := lexFile(l.own, ensureLF(text))
 	return chroma.Literator(x.tokens()...), nil

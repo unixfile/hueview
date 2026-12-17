@@ -1,0 +1,4 @@
+Each file makes chroma v2.27.0's lexer of the language its name gives,
+as lexers.Get knows it, loop forever. The texts were found by a sketch
+that compares chroma's lexers with a translation of them, and cut down to
+the shortest piece that still loops.

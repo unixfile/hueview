@@ -197,9 +197,15 @@ func timeLexers(w io.Writer, l chroma.Lexer, src string) error {
 	if lines == 0 {
 		return &fault{syscall.ENODATA, "no source to time"}
 	}
-	own := hueview.Lexer(l) != l
+	_, _, own := hueview.Spans(l, "")
+	// hueview.Lexer of a language hueview has no lexer for is chroma's,
+	// behind a guard against a rule that loops forever.
+	cl := l
+	if !own {
+		cl = hueview.Lexer(l)
+	}
 	chromaLex := func(s string) {
-		if it, err := chroma.Coalesce(l).Tokenise(nil, s); err == nil {
+		if it, err := chroma.Coalesce(cl).Tokenise(nil, s); err == nil {
 			it.Tokens()
 		}
 	}

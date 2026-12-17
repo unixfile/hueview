@@ -18,6 +18,8 @@ return html.New().Format(w, styles.Get("github"), it)
 toks := hueview.Tokens(lexers.Get("python"), src)
 ```
 
+A language hueview has no lexer for goes to chroma's, behind a guard. chroma v2.27.0 loops forever where a rule matches nothing and leaves its state as it was, eg JSONata on `a § b`. After 100 empty tokens in a row, the guard gives the next character as an error and lexes the rest afresh, as chroma v3 moves on one character. `testdata/endless` holds a text for each such rule found, in JSONata, Jungle, Standard ML and SquidConf. Elsewhere the guard changes no token.
+
 `Spans` gives hueview's own tokens as offsets into the source, so a program that writes its own HTML makes no token strings. It reports false for a language hueview has no lexer for; `Tokens` then gives chroma's:
 
 ```go

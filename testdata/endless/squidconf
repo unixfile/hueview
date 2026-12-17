@@ -1,0 +1,21 @@
+// test comment
+use bufio::*;
+use fmt, os::exec = exec;
+use time;
+
+type foo = struct {
+	bar: str,
+	baz: time::duration,
+};
+
+export type e = enum u8 {
+	a, b, c
+};
+
+const arr: [_]foo= [
+	foo { bar = "This is a \"string\"!", baz = 25 * time::MINUTE },
+	foo { bar = `This is also a
+string`, baz = 5 * time::SECOND},
+];
+
+let 

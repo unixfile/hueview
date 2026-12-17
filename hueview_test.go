@@ -111,8 +111,8 @@ func TestLexer(t *testing.T) {
 	if got := it.Tokens(); !slices.Equal(got, want.Tokens()) {
 		t.Errorf("state strings-double: %v, want chroma's %v", got, want.Tokens())
 	}
-	if hs := lexers.Get("haskell"); Lexer(hs) != hs {
-		t.Errorf("haskell: wrapped, though hueview has no lexer for it")
+	if hs := lexers.Get("haskell"); Lexer(hs) != (unstuck{hs}) {
+		t.Errorf("haskell: %T, want chroma's lexer behind the guard alone, as hueview has no lexer for it", Lexer(hs))
 	}
 }
 
