@@ -1,15 +1,15 @@
 # hueview
 
-hueview is a fast syntax highlighter: a command, `huvu`, and a Go library. It takes 0.1 to 2.5 µs a line in 25 languages, where [chroma](https://github.com/alecthomas/chroma) takes 2 to 140, and gives the same colours but for a few [listed differences](doc/speed.md). Other languages go through chroma. `huvu --time` shows the difference on a file of your own, here one of hueview's:
+hueview is a fast syntax highlighter: a command, `huvu`, and a Go library. It takes 0.2 to 2 µs a line in 25 languages, where [chroma](https://github.com/alecthomas/chroma) takes 3 to 123, and gives the same colours but for a few [listed differences](doc/speed.md). Other languages go through chroma. `huvu --time` shows the difference on a file of your own, here one of hueview's:
 
 ```
 $ huvu --time jslex.go
-chroma_us_line 51.43
-hueview_us_line 0.45
+chroma_us_line 54.07
+hueview_us_line 0.41
 lang Go
 lines 428
 own yes
-speedup 115.2
+speedup 132.6
 ```
 
 The library is for Go programs that highlight whole files at once, eg a server that renders code pages or a static site build. The lexers started in [dirview](https://github.com/unixfile/dirview), which colours a code page within 5 ms.
@@ -83,6 +83,6 @@ A language hueview has no lexer for keeps chroma's. `Tokens` and `Spans` give th
 - [huvu](doc/huvu.md): how it picks the language, the colours and the background, and what `--time` prints
 - [The library](doc/library.md): `Lexer`, `Tokens` and `Spans`
 - [Languages and speed](doc/speed.md): the 25 languages, their speed against chroma, and how closely they match it
-- [Testing](doc/testing.md): the tests, the comparison with chroma and the fuzz targets
+- [Testing](doc/testing.md): the tests, the comparison with chroma, the fuzz targets and the benchmark
 
 hueview is MIT licensed. Its lexers follow chroma's rules, which follow Pygments', so `NOTICE` carries both notices.

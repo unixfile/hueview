@@ -1,32 +1,36 @@
 # Languages and speed
 
-Lexing time in µs a line, measured in dirview:
+Lexing time in µs a line:
 
 | Language | hueview | chroma |
 |---|---|---|
-| Go | 0.2 | 37 |
-| Python | 0.7 | 68 |
-| JavaScript | 1.0 | 32 |
-| TypeScript | 0.9 | 21 |
-| C | 0.9 | 37 |
-| JSON | 0.3 | 9 |
-| Rust | 0.7 | 58 |
-| Java | 1.6 | 48 |
-| CSS | 1.2 | 66 |
-| YAML | 0.6 | 23 |
-| Ruby | 0.6 | 38 |
-| PHP | 0.5 | 18 |
-| C# | 0.6 | 17 |
+| Go | 0.6 | 35 |
+| Python | 0.4 | 63 |
+| JavaScript | 0.4 | 22 |
+| TypeScript | 0.5 | 24 |
+| Shell | 0.5 | 28 |
+| C | 0.5 | 44 |
+| C++ | 0.6 | 58 |
+| JSON | 0.2 | 14 |
+| Rust | 0.4 | 48 |
+| Java | 0.5 | 28 |
+| CSS | 0.5 | 49 |
+| YAML | 0.3 | 10 |
+| Ruby | 0.9 | 86 |
+| PHP | 0.4 | 18 |
+| C# | 0.5 | 21 |
 | Kotlin | 1.2 | 31 |
-| Nix | 2.5 | 45 |
-| TOML | 0.2 | 5 |
-| Make | 1.6 | 42 |
-| Lua | 0.5 | 19 |
-| HTML | 0.1 | 2 |
-| Markdown | 0.8 | 140 |
-| XML | 0.5 | 8 |
+| Nix | 2.0 | 60 |
+| TOML | 0.2 | 8 |
+| Make | 1.0 | 33 |
+| Dockerfile | 1.0 | 37 |
+| Lua | 0.4 | 23 |
+| MySQL | 1.0 | 39 |
+| HTML | 0.4 | 18 |
+| Markdown | 0.6 | 123 |
+| XML | 0.2 | 3 |
 
-Shell, C++, MySQL and Dockerfile have lexers too, not yet timed. The Go, Python and JavaScript figures come from one file each: server.go, argparse.py and jquery.js. Markdown's and XML's come from `huvu --time` on one file each: one of Node's changelogs, CHANGELOG_V12.md, 6,456 lines, and the XML 1.0 recommendation in Debian's libxml-parser-perl, 4,197 lines.
+These are medians of five runs of `BenchmarkLex` on 2026-12-17, on a laptop's Core i7-10510U, with chroma v2.27.0 and Go 1.27.1. Each language is timed on one file from a public project, 226 to 1,201 lines long; `testdata/bench` holds the files, and its `SOURCES` names where each is from. The time a line depends on the file, so compare the columns rather than the rows. [Testing](testing.md) says how to run it.
 
 Each lexer but Go's follows chroma's rule file for its language, quirks included; Go's uses the standard library's scanner and types its tokens as chroma does. A check on 2026-12-17 compared the token type of every byte with chroma's over 33,638 files, 136 MB, in the 24 languages but Go. Only Go blocks in four Markdown files differed, outside the departures below; each holds broken code. The corpus came from one machine's system files and package caches, so some languages are thin: 33 Rust files, 32 Java, 12 C#, seven Nix and one Kotlin. An earlier check in dirview, on 2026-12-09, covered 466 MB but compared only about 20 groups of types. It missed that the Python and JavaScript lexers gave a plain string type where chroma names the quote, and that Python's gave `self`, exceptions and `%s` the types of other names and text.
 

@@ -1,0 +1,28 @@
+# The files here, for BenchmarkLex, as their projects published them.
+# The commit names the file exactly; the tag is for reading, - where there is none.
+# file repository tag commit path licence
+Cookie.kt square/okhttp parent-4.12.0 4984568367caaf359b82c452bd28b5e192824d1c okhttp/src/main/kotlin/okhttp3/Cookie.kt LICENSES/Apache-2.0
+Dockerfile docker-library/postgres - 5f4fd2610c1a678ef1bc7ec2962e39f32d895387 17/bookworm/Dockerfile LICENSES/postgres
+GUIDE.md BurntSushi/ripgrep 14.1.1 4649aa9700619f94cf9c66876e9549d83420e16c GUIDE.md LICENSES/ripgrep
+JObject.cs JamesNK/Newtonsoft.Json 13.0.3 0a2e291c0d9c0c7675d445703e51750363a549ef Src/Newtonsoft.Json/Linq/JObject.cs LICENSES/Newtonsoft.Json
+JsonWriter.java google/gson gson-parent-2.11.0 828a97be0f8d58108b140b77df8dc76b657f4a87 gson/src/main/java/com/google/gson/stream/JsonWriter.java LICENSES/Apache-2.0
+Makefile redis/redis 7.2.4 d2c8a4b91e8c0e6aefd1f5bc0bf582cddbe046b7 src/Makefile LICENSES/redis
+Uri.php guzzle/psr7 2.7.0 a70f5c95fb43bc83f07c9c948baa0dc1829bf201 src/Uri.php LICENSES/psr7
+bootstrap-reboot.css twbs/bootstrap v5.3.3 6e1f75f420f68e1d52733b8e407fc7c3766c9dba dist/css/bootstrap-reboot.css LICENSES/bootstrap
+cache.cc google/leveldb 1.23 99b3c03b3284f5886f9ef9a4ef703d57373e61be util/cache.cc LICENSES/leveldb
+composer-schema.json composer/composer 2.8.4 112e37d1dca22b3fdb81cf3524ab4994f47fdb8c res/composer-schema.json LICENSES/composer
+effect.ts vuejs/core v3.5.13 6eb29d345aa73746207f80c89ee8b37ff7b949c9 packages/reactivity/src/effect.ts LICENSES/core
+gitleaks.toml gitleaks/gitleaks v8.2.0 3fedf6f8e72d0523b4cb1abaf3fc2d077ff5331f config/gitleaks.toml LICENSES/gitleaks
+gzread.c madler/zlib v1.3.1 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf gzread.c LICENSES/zlib
+httpfs-default.xml apache/hadoop rel/release-3.4.1 4d7825309348956336b8f06a08322b78422849b1 hadoop-hdfs-project/hadoop-hdfs-httpfs/src/main/resources/httpfs-default.xml LICENSES/Apache-2.0
+index.html cbracco/html5-test-page - 48722b5939b0bc1f601d449c82fb0b5021838a10 index.html LICENSES/html5-test-page
+install.sh nvm-sh/nvm v0.40.1 179d45050be0a71fd57591b0ed8aedf9b177ba10 install.sh LICENSES/nvm
+json.lua rxi/json.lua v0.1.2 d1e3b0f5d0f3d3493c7dadd0bb54135507fcebd7 json.lua LICENSES/json.lua
+loaders.py pallets/jinja 3.1.5 877f6e51be8e1765b06d911cfaa9033775f051d1 src/jinja2/loaders.py LICENSES/jinja
+mysql-sakila-schema.sql jOOQ/sakila - e089a5b1ec9af0df7a9c6a5d47d49fa1736a4e84 mysql-sakila-db/mysql-sakila-schema.sql LICENSES/sakila
+options.nix NixOS/nixpkgs 24.05 63dacb46bf939521bdc93981b4cbb7ecb58427a0 lib/options.nix LICENSES/nixpkgs
+prometheus-kubernetes.yml prometheus/prometheus v3.1.0 7086161a93b262aa0949dbf2aba15a5a7b13e0a3 documentation/examples/prometheus-kubernetes.yml LICENSES/Apache-2.0
+reader.go golang/go go1.24.0 3901409b5d0fb7c85a3e6730a59943cc93b2835c src/encoding/csv/reader.go LICENSES/go
+response.js expressjs/express v5.0.1 d14b2de782c16fbef39541c9009b01bd6ae90b92 lib/response.js LICENSES/express
+types.rs BurntSushi/ripgrep 14.1.1 4649aa9700619f94cf9c66876e9549d83420e16c crates/ignore/src/types.rs LICENSES/ripgrep
+utils.rb rack/rack v3.1.8 0eabeb73b3fb590e187dacfd9a890fbb7ffb9477 lib/rack/utils.rb LICENSES/rack
