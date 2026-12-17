@@ -42,4 +42,6 @@ Chroma lexes a raw string as a Go template, and hueview follows it, quirks inclu
 
 Markdown's lexer was checked on 2026-12-16 over 2,876 files, 35 MB, by group for fenced code and by token type for Markdown's own types: headings, emphasis, strong, deleted text and entities. No byte differed from chroma. A fenced block goes to hueview's own lexer for its language where there is one, so Go's departures show in a block marked go. Front matter whose lines end in a lone `\r` departs: hueview lexes it as YAML, as tree-sitter's Markdown grammar reads it, where chroma looks for front matter before it turns `\r` into `\n` and finds none.
 
+Chroma misses many fences, and hueview follows it. A fence counts only when nothing or one word of letters, digits and underscores follows its three backticks, so ` ```rust,ignore `, ` ```css interactive-example ` and ` ```c++ ` are not fences. The stray backticks then pair with later ones as inline code, and prose between them takes the colour of code. Chroma v3.1.1 does the same.
+
 XML's lexer was checked on 2026-12-17 over 81,691 files, 264 MB, 73,674 of them SVG, by group. No byte differed from chroma.
