@@ -121,7 +121,7 @@ const (
 )
 
 // isMakeExportRune is [\w${}-].
-func isMakeExportRune(r rune) bool { return bWord(r) || r == '$' || r == '{' || r == '}' || r == '-' }
+func isMakeExportRune(r rune) bool { return isWord(r) || r == '$' || r == '{' || r == '}' || r == '-' }
 
 func mkRootStep(m *lex, s string, i int, push func(mkState)) (int, bool) {
 	ch := s[i]
@@ -180,7 +180,7 @@ func mkRootStep(m *lex, s string, i int, push func(mkState)) (int, bool) {
 			return w - i, true
 		}
 	}
-	if e := wordEnd(s, i, func(r rune) bool { return bWord(r) || strings.ContainsRune("${}().-", r) }); e > i {
+	if e := wordEnd(s, i, func(r rune) bool { return isWord(r) || strings.ContainsRune("${}().-", r) }); e > i {
 		k := spaceEnd(s, e)
 		op := k
 		if op < len(s) && strings.IndexByte("!?:+", s[op]) >= 0 && op+1 < len(s) && s[op+1] == '=' {

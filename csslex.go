@@ -124,7 +124,7 @@ var (
 // cssB is \b after a word that ends in a word character.
 func cssB(s string) func(int) bool { return func(e int) bool { return !wordAt(s, e) } }
 
-func isCSSNameRune(r rune) bool { return bWord(r) || r == '-' }
+func isCSSNameRune(r rune) bool { return isWord(r) || r == '-' }
 
 // comment matches /\*(?:.|\n)*?\*/ at i, or returns -1.
 func cssComment(s string, i int) int {
@@ -455,7 +455,7 @@ func (c *cssLex) function(s string, i int, push func(cssState), pop func(int)) (
 		return n, ok
 	}
 	if isIdentStart(s[i]) || s[i] == '-' {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		c.emit(chroma.Name, i, e)
 		return e - i, true
 	}

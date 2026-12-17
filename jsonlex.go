@@ -114,7 +114,7 @@ func (j *jsonLex) value(s string, i int, stack *[]jsonState) (int, bool) {
 			if !strings.HasPrefix(s[i:], w) {
 				continue
 			}
-			if r, _ := runeAt(s, e); e < len(s) && bWord(r) {
+			if r, _ := runeAt(s, e); e < len(s) && isWord(r) {
 				continue
 			}
 			j.emit(chroma.KeywordConstant, i, e)

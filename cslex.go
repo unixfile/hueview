@@ -222,12 +222,12 @@ func csRootStep(c *lex, s string, i int, stack *[]csState) (int, bool) {
 		for k < len(s) && (s[k] == ' ' || s[k] == '\t') {
 			k++
 		}
-		if e := bWordEnd(s, k); csDirectives.has(s[k:e]) {
+		if e := isWordEnd(s, k); csDirectives.has(s[k:e]) {
 			emit(chroma.CommentPreproc, i, e)
 			return e - i, true
 		}
 	}
-	we := bWordEnd(s, i)
+	we := isWordEnd(s, i)
 	w := s[i:we]
 	if w == "extern" && !wordBefore(s, i) {
 		if k := spaceEnd(s, we); k > we && strings.HasPrefix(s[k:], "alias") && !wordAt(s, k+5) {

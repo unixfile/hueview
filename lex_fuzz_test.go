@@ -124,7 +124,7 @@ func FuzzJSChroma(f *testing.F) {
 }
 
 func FuzzPyChroma(f *testing.F) {
-	fuzzChroma(f, "a.py", "def f(x: int = 1) -> str:\n    '''doc'''\n    return f\"{x!r:>{w}}\" + r'\\d' # c\n", "f'{", "'''", "@dec\nclass A(B):\n\tpass\n", "x = 1_000.5e-3j", "\\\n")
+	fuzzChroma(f, "a.py", "def f(x: int = 1) -> str:\n    '''doc'''\n    return f\"{x!r:>{w}}\" + r'\\d' # c\n", "f'{", "'''", "@dec\nclass A(B):\n\tpass\n", "x = 1_000.5e-3j", "\\\n", "if\u200d self\u0301 def f\u200c(None\u200d): f'{not\u0301}'\n")
 }
 
 func FuzzShChroma(f *testing.F) {

@@ -105,12 +105,10 @@ func wordEnd(s string, i int, ok func(rune) bool) int {
 	return i
 }
 
-// spaceEnd is wordEnd with isSpace, and bWordEnd and isWordEnd the same
-// with bWord and isWord. They test ASCII bytes in a table and call
-// nothing, since these runs take most of the lexers' scanning.
+// spaceEnd is wordEnd with isSpace, and isWordEnd with isWord. They test
+// ASCII bytes in a table and call nothing, since these runs take most of
+// the lexers' scanning.
 func spaceEnd(s string, i int) int { return classEnd(s, i, asciiSpace, isSpace) }
-
-func bWordEnd(s string, i int) int { return classEnd(s, i, asciiWord, bWord) }
 
 func isWordEnd(s string, i int) int { return classEnd(s, i, asciiWord, isWord) }
 
@@ -164,7 +162,8 @@ func isSpace(r rune) bool {
 	return unicode.IsSpace(r)
 }
 
-// isWord is \w as .NET reads it: letters, digits, marks and connectors.
+// isWord is \w as chroma's regular expressions read it, and what \b counts
+// as a word: letters, digits, marks, connectors and the zero-width joiners.
 func isWord(r rune) bool {
 	if r < utf8.RuneSelf {
 		return r >= 0 && asciiClass[r]&asciiWord != 0
@@ -173,7 +172,8 @@ func isWord(r rune) bool {
 }
 
 func slowWord(r rune) bool {
-	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Pc, r)
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Pc, r) ||
+		r == '\u200c' || r == '\u200d'
 }
 
 // lineEnd returns the index of the next newline at or after i, or the end.

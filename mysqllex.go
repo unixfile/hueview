@@ -72,7 +72,7 @@ func mysqlLetter(r rune) bool { r = foldRune(r); return r >= 'a' && r <= 'z' }
 // mysqlWordAt returns the end of the word at i and the word folded to
 // lower case, or "" if a rune in it has no ASCII fold.
 func mysqlWordAt(s string, i int) (int, string) {
-	e := bWordEnd(s, i)
+	e := isWordEnd(s, i)
 	var b strings.Builder
 	for k := i; k < e; {
 		r, n := runeAt(s, k)

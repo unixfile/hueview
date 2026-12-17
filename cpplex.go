@@ -51,7 +51,7 @@ func (c *cLex) cppStatements(s string, base, i int, stack *[]cState) (int, bool)
 	free := false
 	e := i
 	if isIdentStart(ch) {
-		e = bWordEnd(s, i+1)
+		e = isWordEnd(s, i+1)
 		w = s[i:e]
 		free = !wordAt(s, e)
 	}
@@ -266,7 +266,7 @@ func (c *cLex) classname(s string, base, i int, stack *[]cState) (int, bool) {
 		}
 	}
 	if isIdentStart(s[i]) {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		c.emit(chroma.NameClass, base+i, base+e)
 		pop()
 		return e - i, true

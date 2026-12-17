@@ -195,6 +195,10 @@ func TestOwnLexersSamples(t *testing.T) {
 			"func (t *T[K]) F(a ...int) (n int, err error) {\n\tn &^= 1 &^ 2\n\tn ^= 3 ^ 4\n\tn |= 5 | 6\n\tn <<= 1.5e3 + 2i\n" +
 			"\tn++\nl:\n\tfor i := range a {\n\t\tif !(i <= n && n != 0 || n < 1) {\n\t\t\tgoto l\n\t\t}\n\t}\n" +
 			"\tdefer fmt.Println (len(a), `raw\n`, int (n), nil, <-ch)\n\treturn\n}\n"},
+		{"c.js", "if\u200d (a) /b/g\u200d\n"},
+		{"c.py", "'%(a\u200cb)s {a\u200db}'\n"},
+		{"c.html", "<p\u200c a\u200d=b>\n"},
+		{"c.sh", "if\u200d a; $a\u200cb\n"},
 		{"a.js", "#!/usr/bin/env node\nconst re = /a[/]b/g, n = 0x1F + 1.5e3;\nlet s = `t${a + `n${b}`}u` + \"q\\\"\" + 'x';\n" +
 			"if (a) { y = a / 2 } // c\n/* m\n */ function f$_x(a) { return typeof a === 'undefined' ? NaN : this }\n"},
 		{"a.sh", "#!/bin/sh\nfor f in *.md; do echo \"$f ${x:-y} $(ls -l) $((1 + 2#10))\"; done\nX+=1 cat <<EOF\nhi $USER\nEOF\n" +

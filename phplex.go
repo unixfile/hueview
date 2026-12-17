@@ -62,7 +62,7 @@ func phpIdent(s string, i int, ns bool) int {
 		return i
 	}
 	_, n := runeAt(s, i)
-	return wordEnd(s, i+n, func(r rune) bool { return r >= utf8.RuneSelf || bWord(r) || ns && r == '\\' })
+	return wordEnd(s, i+n, func(r rune) bool { return r >= utf8.RuneSelf || isWord(r) || ns && r == '\\' })
 }
 
 // foldRune is r as a case-insensitive pattern letter sees it: ASCII
@@ -122,7 +122,7 @@ func (p *phpLex) run(s string, base, end int) {
 				n, ok = e-i, true
 			}
 		case phpFunctionname:
-			w := s[i:bWordEnd(s, i)]
+			w := s[i:isWordEnd(s, i)]
 			if w != "" && phpMagicFuncs.has(foldWord(w)) {
 				emit(chroma.NameFunctionMagic, i, i+len(w))
 				n, ok = len(w), true
@@ -303,7 +303,7 @@ func (p *phpLex) root(s string, base, i int, stack *[]phpState) (int, bool) {
 			}
 		}
 	}
-	if we := bWordEnd(s, i); we > i {
+	if we := isWordEnd(s, i); we > i {
 		switch w := foldWord(s[i:we]); {
 		case phpKeywords.has(w):
 			emit(chroma.Keyword, i, we)

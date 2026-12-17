@@ -46,7 +46,7 @@ func luaSpans(code string) lex {
 				pop()
 				n, ok = 1, true
 			default:
-				if e := bWordEnd(s, i); e > i {
+				if e := isWordEnd(s, i); e > i {
 					if luaDotAhead(s, e) {
 						x.emit(chroma.NameClass, i, e)
 					} else {
@@ -64,7 +64,7 @@ func luaSpans(code string) lex {
 				x.emit(chroma.Punctuation, i, i+2)
 				pop()
 				n, ok = 2, true
-			} else if e := bWordEnd(s, i); e > i {
+			} else if e := isWordEnd(s, i); e > i {
 				x.emit(chroma.NameLabel, i, e)
 				if top == luaGoto {
 					pop()
@@ -252,7 +252,7 @@ func luaBaseStep(x *lex, s string, i int, push func(luaState)) (int, bool) {
 		emit(chroma.Punctuation, i, i+1)
 		return 1, true
 	}
-	we := bWordEnd(s, i)
+	we := isWordEnd(s, i)
 	switch w := s[i:we]; w {
 	case "and", "or", "not":
 		emit(chroma.OperatorWord, i, we)
@@ -276,9 +276,9 @@ func luaBaseStep(x *lex, s string, i int, push func(luaState)) (int, bool) {
 		return we - i, true
 	}
 	if isIdentStart(ch) {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		if e+1 < len(s) && s[e] == '.' && isIdentStart(s[e+1]) {
-			e = bWordEnd(s, e+2)
+			e = isWordEnd(s, e+2)
 		}
 		emit(chroma.Name, i, e)
 		return e - i, true

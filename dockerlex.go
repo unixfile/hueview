@@ -65,11 +65,11 @@ func dockerPairs(s string, i int, prefix string) int {
 			return i
 		}
 		k += len(prefix)
-		a := bWordEnd(s, k)
+		a := isWordEnd(s, k)
 		if a == k || a >= len(s) || s[a] != '=' {
 			return i
 		}
-		b := bWordEnd(s, a+1)
+		b := isWordEnd(s, a+1)
 		if b == a+1 {
 			return i
 		}

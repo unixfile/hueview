@@ -149,7 +149,9 @@ func (p *pyLex) step(i int, inF bool) int {
 		p.emit(chroma.Error, i, i+n)
 		return i + n
 	}
-	e := wordEnd(s, i, isPyPart)
+	// A keyword ends at \b, so it is looked up as a run of \w, which holds
+	// marks and joiners that a name does not.
+	e := isWordEnd(s, i)
 	w := s[i:e]
 	if e < len(s) && (s[e] == '"' || s[e] == '\'') && pyPrefixes.has(strings.ToLower(w)) {
 		return p.str(i, e)
@@ -204,6 +206,7 @@ func (p *pyLex) step(i int, inF bool) int {
 	case pyMagicVars.has(w):
 		p.emit(chroma.NameVariableMagic, i, e)
 	default:
+		e = wordEnd(s, i, isPyPart)
 		p.emit(chroma.Name, i, e)
 	}
 	return e
@@ -258,11 +261,11 @@ func (p *pyLex) statement(w string, i, e, ws int) int {
 	switch w {
 	case "def":
 		if k := ident(j); k > j {
-			t := chroma.NameFunction
-			if pyMagicFuncs.has(s[j:k]) {
-				t = chroma.NameFunctionMagic
+			if m := isWordEnd(s, j); pyMagicFuncs.has(s[j:m]) {
+				p.emit(chroma.NameFunctionMagic, j, m)
+				return m
 			}
-			p.emit(t, j, k)
+			p.emit(chroma.NameFunction, j, k)
 			return k
 		}
 	case "class":
@@ -286,9 +289,9 @@ func (p *pyLex) statement(w string, i, e, ws int) int {
 				continue
 			}
 			if k := ident(j); k > j {
-				if s[j:k] == "None" {
-					p.emit(chroma.NameBuiltinPseudo, j, k)
-					return k
+				if hasWordAt(s, j, "None") {
+					p.emit(chroma.NameBuiltinPseudo, j, j+4)
+					return j + 4
 				}
 				p.emit(chroma.NameNamespace, j, k)
 				j = k

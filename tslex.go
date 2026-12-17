@@ -114,10 +114,10 @@ func (t *tsLex) run(s string, end int) {
 	}
 }
 
-func isTagRune(r rune) bool      { return bWord(r) || r == '.' }
-func isTSNameRune(r rune) bool   { return bWord(r) || r == '?' || r == '.' || r == '$' }
-func isAttrNameRune(r rune) bool { return bWord(r) || r == '-' }
-func isModuleRune(r rune) bool   { return bWord(r) || r == '.' || r == '/' || r == '@' }
+func isTagRune(r rune) bool      { return isWord(r) || r == '.' }
+func isTSNameRune(r rune) bool   { return isWord(r) || r == '?' || r == '.' || r == '$' }
+func isAttrNameRune(r rune) bool { return isWord(r) || r == '-' }
+func isModuleRune(r rune) bool   { return isWord(r) || r == '.' || r == '/' || r == '@' }
 
 // jsx is the state that root and tag include: an opening tag, a closing
 // tag and a fragment.
@@ -275,7 +275,7 @@ func (t *tsLex) root(s string, i int, stack *[]tsState) (int, bool) {
 		return 1, true
 	}
 	if isIdentStart(ch) {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		w := s[i:e]
 		var typ chroma.TokenType
 		push := false
@@ -332,7 +332,7 @@ func (t *tsLex) root(s string, i int, stack *[]tsState) (int, bool) {
 		}
 	}
 	if isIdentStart(ch) || ch == '$' {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		t.emit(chroma.NameOther, i, e)
 		return e - i, true
 	}
@@ -374,7 +374,7 @@ func (t *tsLex) root(s string, i int, stack *[]tsState) (int, bool) {
 		*stack = append(*stack, tsInterp)
 		return 1, true
 	case '@':
-		if e := bWordEnd(s, i+1); e > i+1 {
+		if e := isWordEnd(s, i+1); e > i+1 {
 			t.emit(chroma.KeywordDeclaration, i, e)
 			return e - i, true
 		}

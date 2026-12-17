@@ -82,7 +82,7 @@ func (r *rustLex) run(s string, end int) {
 				r.emit(chroma.Text, i, e)
 				n, ok = e-i, true
 			} else if isIdentStart(s[i]) {
-				e := bWordEnd(s, i+1)
+				e := isWordEnd(s, i+1)
 				t := chroma.NameNamespace
 				if top == rsFuncname {
 					t = chroma.NameFunction
@@ -96,7 +96,7 @@ func (r *rustLex) run(s string, end int) {
 			}
 		case rsLifetime:
 			if isIdentStart(s[i]) {
-				e := bWordEnd(s, i+1)
+				e := isWordEnd(s, i+1)
 				r.emit(chroma.NameAttribute, i, e)
 				n, ok = e-i, true
 			} else {
@@ -420,7 +420,7 @@ func (r *rustLex) base(s string, i int, push func(rustState)) (int, bool) {
 		e := i + 1
 		switch {
 		case e < len(s) && isIdentStart(s[e]):
-			e = bWordEnd(s, e+1)
+			e = isWordEnd(s, e+1)
 		case e < len(s) && (s[e] == '(' || s[e] == ')'):
 			e++
 			if e < len(s) && s[e] == ',' {
@@ -435,7 +435,7 @@ func (r *rustLex) base(s string, i int, push func(rustState)) (int, bool) {
 	var w string
 	we := i
 	if isIdentStart(ch) {
-		we = bWordEnd(s, i+1)
+		we = isWordEnd(s, i+1)
 		w = s[i:we]
 	}
 	word := func(t chroma.TokenType) (int, bool) {
@@ -502,7 +502,7 @@ func (r *rustLex) base(s string, i int, push func(rustState)) (int, bool) {
 		k := spaceEnd(s, we)
 		e := k
 		if k+1 < len(s) && s[k] == '\'' && isIdentStart(s[k+1]) {
-			e = bWordEnd(s, k+2)
+			e = isWordEnd(s, k+2)
 		}
 		r.emit(chroma.Keyword, i, we)
 		r.emit(chroma.TextWhitespace, we, k)
@@ -602,7 +602,7 @@ func (r *rustLex) base(s string, i int, push func(rustState)) (int, bool) {
 		}
 	}
 	if strings.HasPrefix(s[i:], "r#") && i+2 < len(s) && isIdentStart(s[i+2]) {
-		e := bWordEnd(s, i+3)
+		e := isWordEnd(s, i+3)
 		r.emit(chroma.Name, i, e)
 		return e - i, true
 	}
@@ -724,7 +724,7 @@ func (r *rustLex) typename(s string, i int, push func(rustState), pop func()) (i
 		return 1, true
 	}
 	if isIdentStart(s[i]) {
-		e := bWordEnd(s, i+1)
+		e := isWordEnd(s, i+1)
 		w := s[i:e]
 		switch {
 		case rsBuiltins.has(w):

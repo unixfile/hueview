@@ -45,13 +45,13 @@ var (
 
 // isJavaStart is (?:[^\W\d]|\$), which chroma's regex engine reads as
 // [\w$]: a digit is no exception.
-func isJavaStart(r rune) bool { return r == '$' || bWord(r) }
+func isJavaStart(r rune) bool { return r == '$' || isWord(r) }
 
 // isJavaIdent is [\w$].
-func isJavaIdent(r rune) bool { return r == '$' || bWord(r) }
+func isJavaIdent(r rune) bool { return r == '$' || isWord(r) }
 
 // isJavaHeadRune is [\w.\[\]$<>?], the rest of a word before a method.
-func isJavaHeadRune(r rune) bool { return bWord(r) || strings.ContainsRune(".[]$<>?", r) }
+func isJavaHeadRune(r rune) bool { return isWord(r) || strings.ContainsRune(".[]$<>?", r) }
 
 // javaIdent returns the end of ([^\W\d]|\$)[\w$]* at i, or i.
 func javaIdent(s string, i int) int {
@@ -87,7 +87,7 @@ func (j *javaLex) run(s string, base, end int) {
 				n, ok = e-i, true
 			}
 		case jvImport:
-			if e := wordEnd(s, i, func(r rune) bool { return bWord(r) || r == '.' }); e > i {
+			if e := wordEnd(s, i, func(r rune) bool { return isWord(r) || r == '.' }); e > i {
 				if e < len(s) && s[e] == '*' {
 					e++
 				}
@@ -223,7 +223,7 @@ func (j *javaLex) root(s string, base, i int, stack *[]javaState) (int, bool) {
 	var w string
 	we := i
 	if isIdentStart(ch) {
-		we = bWordEnd(s, i+1)
+		we = isWordEnd(s, i+1)
 		w = s[i:we]
 	}
 	if jvKeywords.has(w) {
@@ -239,7 +239,7 @@ func (j *javaLex) root(s string, base, i int, stack *[]javaState) (int, bool) {
 	}
 	if ch == '@' {
 		if r, n := runeAt(s, i+1); n > 0 && isJavaStart(r) && r != '$' {
-			e := wordEnd(s, i+1+n, func(r rune) bool { return bWord(r) || r == '.' })
+			e := wordEnd(s, i+1+n, func(r rune) bool { return isWord(r) || r == '.' })
 			emit(chroma.NameDecorator, i, e)
 			return e - i, true
 		}
