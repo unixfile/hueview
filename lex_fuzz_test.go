@@ -66,6 +66,7 @@ func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds .
 	lexer := codeLexer(name)
 	for _, s := range seeds {
 		f.Add(s)
+		f.Add(byteOrderMark + s)
 	}
 	f.Fuzz(func(t *testing.T, src string) {
 		if !utf8.ValidString(src) || skip != nil && skip(src) {
@@ -350,6 +351,7 @@ func mdFencesGo(src string) bool {
 // mdLoneCRFrontMatter reports whether src has front matter only when a
 // lone \r counts as a line end.
 func mdLoneCRFrontMatter(src string) bool {
+	src = strings.TrimPrefix(src, byteOrderMark)
 	return mdFrontMatter(ensureLF(src)) != mdFrontMatter(strings.ReplaceAll(src, "\r\n", "\n"))
 }
 

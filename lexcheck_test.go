@@ -49,8 +49,7 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 	tallies := map[string]*tally{}
 	check := func(p string) {
 		lexer := codeLexer(p)
-		own := ownLexers[lexer]
-		if own == nil {
+		if ownLexers[lexer] == nil {
 			return
 		}
 		b, err := os.ReadFile(p)
@@ -62,7 +61,7 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 			return
 		}
 		code := ensureLF(string(b))
-		mine := tokensOf(own)(code)
+		mine := Tokens(lexer, code)
 		if joined(mine) != code {
 			t.Errorf("%s: text not preserved", p)
 			return
@@ -230,7 +229,7 @@ func (d typeDiff) in(code string) string {
 // that differs outside a listed departure, or "".
 func diffChroma(l chroma.Lexer, code string, toks []chroma.Token) string {
 	var b strings.Builder
-	mine := tokensOf(ownLexers[l])(code)
+	mine := Tokens(l, code)
 	want, got := tokenTypes(toks, len(code)), tokenTypes(mine, len(code))
 	depart(l, mine, want, got)
 	for _, d := range typeDiffs(want, got) {

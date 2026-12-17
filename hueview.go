@@ -13,7 +13,7 @@ import (
 // where hueview has none. Line ends come out as \n, as chroma gives them.
 func Tokens(l chroma.Lexer, code string) []chroma.Token {
 	if own := ownLexers[l]; own != nil {
-		x := own(ensureLF(code))
+		x := lexFile(own, ensureLF(code))
 		return x.tokens()
 	}
 	it, err := chroma.Coalesce(l).Tokenise(nil, code)
@@ -42,7 +42,7 @@ func Spans(l chroma.Lexer, code string) (src string, spans []Span, ok bool) {
 		return "", nil, false
 	}
 	src = ensureLF(code)
-	return src, own(src).spans, true
+	return src, lexFile(own, src).spans, true
 }
 
 // Lexer returns chroma's lexer l with hueview's lexer behind its
@@ -70,7 +70,7 @@ func (l *lexer) Tokenise(o *chroma.TokeniseOptions, text string) (chroma.Iterato
 	if o != nil && (o.State != "" && o.State != "root" || o.Nested || !o.EnsureLF && strings.Contains(text, "\r")) {
 		return l.Lexer.Tokenise(o, text)
 	}
-	x := l.own(ensureLF(text))
+	x := lexFile(l.own, ensureLF(text))
 	return chroma.Literator(x.tokens()...), nil
 }
 

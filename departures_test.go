@@ -3,6 +3,7 @@ package hueview
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +36,7 @@ var refLexers = sync.OnceValue(func() map[chroma.Lexer]chroma.Lexer {
 	for _, l := range lexers.GlobalLexerRegistry.Lexers {
 		var ref chroma.Lexer = pinned{l}
 		if ownLexers[l] != nil {
-			ref = refOwn(l)
+			ref = marked{refOwn(l)}
 		}
 		out[l] = reg.Register(ref)
 	}
@@ -46,6 +47,26 @@ var refLexers = sync.OnceValue(func() map[chroma.Lexer]chroma.Lexer {
 type pinned struct{ chroma.Lexer }
 
 func (p pinned) SetRegistry(*chroma.LexerRegistry) chroma.Lexer { return p }
+
+// marked is a lexer that takes a byte order mark at the start of a file,
+// not of a nested block, as plain text, and lexes the file after it.
+type marked struct{ chroma.Lexer }
+
+func (m marked) SetRegistry(r *chroma.LexerRegistry) chroma.Lexer {
+	return marked{m.Lexer.SetRegistry(r)}
+}
+
+func (m marked) Tokenise(o *chroma.TokeniseOptions, text string) (chroma.Iterator, error) {
+	rest, ok := strings.CutPrefix(text, byteOrderMark)
+	if !ok || o != nil && o.Nested {
+		return m.Lexer.Tokenise(o, text)
+	}
+	it, err := m.Lexer.Tokenise(o, rest)
+	if err != nil {
+		return nil, err
+	}
+	return chroma.Concaterator(chroma.Literator(chroma.Token{Type: chroma.Text, Value: byteOrderMark}), it), nil
+}
 
 // refOwn copies chroma's lexer l with its rules rewritten.
 func refOwn(l chroma.Lexer) chroma.Lexer {
@@ -231,6 +252,40 @@ var refRewrites = map[string]func(chroma.Rules){
 	},
 }
 
+// Every own lexer gives a byte order mark plain text and the rest of the
+// file the tokens it has without the mark. A mark further on is no start.
+func TestByteOrderMark(t *testing.T) {
+	for l := range ownLexers {
+		name := langName(l)
+		for _, src := range []string{"", "x", "# a\n", "[a]\n", "\r\n x = \"a\"\r\n"} {
+			_, plain, _ := Spans(l, src)
+			code, got, _ := Spans(l, byteOrderMark+src)
+			want := lex{src: code}
+			want.emit(chroma.Text, 0, len(byteOrderMark))
+			for _, sp := range plain {
+				want.emit(sp.Type, sp.Start+len(byteOrderMark), sp.End+len(byteOrderMark))
+			}
+			if !slices.Equal(got, want.spans) {
+				t.Errorf("%s %q: spans %v, want %v", name, src, got, want.spans)
+			}
+			if code != byteOrderMark+ensureLF(src) {
+				t.Errorf("%s %q: source %q", name, src, code)
+			}
+			it, err := Lexer(l).Tokenise(nil, byteOrderMark+src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(it.Tokens(), want.tokens()) {
+				t.Errorf("%s %q: Lexer gives other tokens than Spans", name, src)
+			}
+		}
+	}
+	toks := Tokens(codeLexer("a.java"), "int a;\n"+byteOrderMark)
+	if last := toks[len(toks)-1]; last.Type != chroma.Error {
+		t.Errorf("a mark at the end of a file has %v, want chroma's Error", last.Type)
+	}
+}
+
 // Each listed departure: hueview lexes the source as the reference does,
 // chroma lexes it otherwise, and the span named gets the type named.
 func TestListedDepartures(t *testing.T) {
@@ -263,6 +318,12 @@ func TestListedDepartures(t *testing.T) {
 		{"a.json", "{\"a,\n \"c\": 1}\n", "\"c\"", chroma.NameTag, false},
 		{"a.css", "a { content: \"b;\n  color: red;\n}\n", "color", chroma.Keyword, false},
 		{"a.css", "a { src: format(\"woff);\n  color: red;\n}\n", "color", chroma.Keyword, false},
+		// A byte order mark at the start of a file.
+		{"a.cs", "\ufeff[A]\nclass C { }\n", "\ufeff", chroma.Text, false},
+		{"a.cs", "\ufeff[A]\nclass C { }\n", "[A]", chroma.NameAttribute, false},
+		{"a.java", "\ufeffint a;\n", "\ufeff", chroma.Text, false},
+		{"a.sh", "\ufeff#!/bin/sh\n", "#!/bin/sh\n", chroma.CommentPreproc, false},
+		{"a.md", "\ufeff# A\n", "# A\n", chroma.GenericHeading, false},
 		// C#'s strings and characters.
 		{"a.cs", "var s = \"\"\"\n  a \"b\" c\n  \"\"\";\n", "  a \"b\" c\n", chroma.LiteralString, false},
 		{"a.cs", "var s = \"\"\"\"a \"\"\" c\"\"\"\"u8;\n", "c\"\"\"\"u8", chroma.LiteralString, false},

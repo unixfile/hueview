@@ -50,6 +50,27 @@ func ensureLF(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
 }
 
+// byteOrderMark may start a file, and is no part of its code.
+const byteOrderMark = "\ufeff"
+
+// lexFile lexes a whole source with an own lexer. A byte order mark at its
+// start is plain text, where chroma's rules mostly make it an error, and
+// the lexer reads the source as if it started after the mark.
+func lexFile(own func(string) lex, code string) lex {
+	rest, marked := strings.CutPrefix(code, byteOrderMark)
+	if !marked {
+		return own(code)
+	}
+	const n = len(byteOrderMark)
+	l := own(rest)
+	out := lex{src: code, spans: make([]Span, 0, len(l.spans)+1)}
+	out.emit(chroma.Text, 0, n)
+	for _, sp := range l.spans {
+		out.emit(sp.Type, sp.Start+n, sp.End+n)
+	}
+	return out
+}
+
 // lex collects the tokens of one source as spans of it, merging
 // neighbours of one type; tokens slices the source once at the end.
 type lex struct {
