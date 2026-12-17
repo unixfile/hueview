@@ -1,6 +1,8 @@
 package hueview
 
 import (
+	"go/scanner"
+	"go/token"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +64,6 @@ func fuzzChroma(f *testing.F, name string, seeds ...string) {
 // fuzzChromaExcept is fuzzChroma that skips each source skip accepts.
 func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds ...string) {
 	lexer := codeLexer(name)
-	own := ownLexers[lexer]
 	for _, s := range seeds {
 		f.Add(s)
 	}
@@ -85,10 +86,71 @@ func fuzzChromaExcept(f *testing.F, name string, skip func(string) bool, seeds .
 			return
 		}
 		code := ensureLF(src)
-		if d := diffChroma(own, code, toks); d != "" {
+		if d := diffChroma(lexer, code, toks); d != "" {
 			t.Fatalf("%q%s", code, d)
 		}
 	})
+}
+
+// Go's lexer is the standard library's scanner, which parts from chroma's
+// rules on broken code, so only a source the scanner takes is compared.
+func FuzzGoChroma(f *testing.F) {
+	fuzzChromaExcept(f, "a.go", goOddSource, "//go:build x\n\npackage p\n\nimport \"fmt\"\n\ntype T[K any] struct{ a map[string]chan int }\n\nfunc (t *T[K]) F(a ...int) (n int) {\n\tn &^= 1 &^ 2\n\tn ^= 3\n\tfmt.Println (len(a), `raw`, 'r', nil, <-ch) // c\n\t/* m */\n}\n", "0o7 + 0x1p-2 + 0B1 + 1_0.5e3i + 0_7 + 1.e3", "Φx(1)", "\ufeffpackage p", "`{{- if (eq .A $b) | len \"q\" 'c' -1.5e+3i -}}{{/* c */}}{{end}}`", "`{{- /* a */ /* b */ -}}`", "`{{( }}`", "`{{0x1F -017 0b1 .5 $ $x := 1}}`", "x\n(y)", "a /* b */ (c)")
+}
+
+// FuzzGoTemplateChroma puts its source between backquotes, as the template
+// of a raw string.
+func FuzzGoTemplateChroma(f *testing.F) {
+	for _, s := range []string{"{{- if (eq .A $b) | len \"q\" 'c' -1.5e+3i -}}{{/* c */}}{{end}}", "{{0x1F -017 0b1 .5 $ $x := 1}}", "{{- /* a */ /* b */ -}}", "{{( }} )}}", "{{'\\x41' '\\777' '\\u00e9' ''' \"\\\""} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		code := "`" + ensureLF(src) + "`"
+		if !utf8.ValidString(src) || strings.Contains(src, "`") || goOddSource(code) {
+			return
+		}
+		start := time.Now()
+		it, err := chroma.Coalesce(lexers.Go).Tokenise(nil, code)
+		if err != nil {
+			return
+		}
+		toks := it.Tokens()
+		if time.Since(start) > 200*time.Millisecond {
+			return
+		}
+		if d := diffChroma(lexers.Go, code, toks); d != "" {
+			t.Fatalf("%q%s", code, d)
+		}
+	})
+}
+
+// goOddSource reports whether the comparison with chroma leaves src out:
+// Go's scanner finds an error in it, a word or number touches the end of a
+// number, where chroma splits 0x1p+2x its own way, or chroma ends a comment
+// too soon, at a *, a backslash and a line break before a /.
+func goOddSource(src string) bool {
+	src = ensureLF(src)
+	var s scanner.Scanner
+	errs := 0
+	file := token.NewFileSet().AddFile("", -1, len(src))
+	s.Init(file, []byte(src), func(token.Position, string) { errs++ }, scanner.ScanComments)
+	numberEnd := -1
+	for {
+		pos, tok, lit := s.Scan()
+		if tok == token.EOF || errs > 0 {
+			return errs > 0
+		}
+		number := tok == token.INT || tok == token.FLOAT || tok == token.IMAG
+		if file.Offset(pos) == numberEnd && (number || tok == token.IDENT || tok.IsKeyword()) {
+			return true
+		}
+		if number {
+			numberEnd = file.Offset(pos) + len(lit)
+		}
+		if tok == token.COMMENT && strings.Contains(lit, "*\\\n/") {
+			return true
+		}
+	}
 }
 
 func FuzzCChroma(f *testing.F) {
@@ -251,8 +313,8 @@ func FuzzMySQLTokens(f *testing.F) {
 	fuzzLexer(f, mysqlTokens, "select 1;\n", "/*", "'", "\xff")
 }
 
-// Go's lexer departs from chroma's, eg on a string left open, so a
-// fenced block in Go is left out of the comparison; FuzzGoTokens covers
+// Go's lexer parts from chroma's on broken code, eg a string left open, so
+// a fenced block in Go is left out of the comparison; FuzzGoChroma covers
 // it. So is front matter that ends its lines with a lone \r, a listed
 // departure that TestMarkdownLoneCRFrontMatter covers.
 func FuzzMarkdownChroma(f *testing.F) {

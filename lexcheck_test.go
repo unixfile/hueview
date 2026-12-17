@@ -3,6 +3,8 @@ package hueview
 import (
 	"cmp"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -13,8 +15,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/lexers"
 )
 
 // TestOwnLexersMatchChroma compares hueview's lexers with chroma's, byte
@@ -22,7 +26,8 @@ import (
 // HUEVIEW_LEXCHECK names the files and directories to compare, eg
 // HUEVIEW_LEXCHECK=/usr/lib/python3.11; without it the test is skipped. It
 // reports the share of bytes that differ per language, the types they
-// differ in with an example, and the files with the most of them.
+// differ in with an example, and the files with the most of them. Bytes in
+// a departure doc/speed.md lists count apart.
 func TestOwnLexersMatchChroma(t *testing.T) {
 	roots := strings.Fields(os.Getenv(envPrefix + "LEXCHECK"))
 	if len(roots) == 0 {
@@ -34,10 +39,10 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 	}
 	type pair struct{ want, got chroma.TokenType }
 	type tally struct {
-		files, bytes, wrong int
-		pairs               map[pair]int
-		example             map[pair]string
-		worst               []file
+		files, bytes, wrong, departed int
+		pairs                         map[pair]int
+		example                       map[pair]string
+		worst                         []file
 	}
 	var mu sync.Mutex
 	tallies := map[string]*tally{}
@@ -61,7 +66,9 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 			t.Errorf("%s: text not preserved", p)
 			return
 		}
-		diffs := typeDiffs(tokenTypes(it.Tokens(), len(code)), tokenTypes(mine, len(code)))
+		want, got := tokenTypes(it.Tokens(), len(code)), tokenTypes(mine, len(code))
+		departed := depart(lexer, mine, want, got)
+		diffs := typeDiffs(want, got)
 		mu.Lock()
 		defer mu.Unlock()
 		name := langName(lexer)
@@ -72,6 +79,7 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 		}
 		tl.files++
 		tl.bytes += len(code)
+		tl.departed += departed
 		wrong := 0
 		for _, d := range diffs {
 			k := pair{d.want, d.got}
@@ -107,8 +115,8 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 	wg.Wait()
 	for _, n := range slices.Sorted(maps.Keys(tallies)) {
 		tl := tallies[n]
-		t.Logf("%s: %d files, %d bytes, %d differ (%.4f%%), in %d files", n, tl.files, tl.bytes, tl.wrong,
-			100*float64(tl.wrong)/float64(max(tl.bytes, 1)), len(tl.worst))
+		t.Logf("%s: %d files, %d bytes, %d differ (%.4f%%), in %d files, and %d in listed departures", n, tl.files, tl.bytes,
+			tl.wrong, 100*float64(tl.wrong)/float64(max(tl.bytes, 1)), len(tl.worst), tl.departed)
 		pairs := slices.SortedFunc(maps.Keys(tl.pairs), func(a, b pair) int {
 			return cmp.Or(tl.pairs[b]-tl.pairs[a], strings.Compare(tl.example[a], tl.example[b]))
 		})
@@ -122,6 +130,53 @@ func TestOwnLexersMatchChroma(t *testing.T) {
 			t.Logf("  %d in %s", f.wrong, f.path)
 		}
 	}
+}
+
+// depart sets want to got wherever a token of toks is one of the departures
+// from chroma that doc/speed.md lists, and returns how many bytes differed
+// there. Only Go has such tokens, and Markdown, which may hold Go.
+func depart(l chroma.Lexer, toks []chroma.Token, want, got []chroma.TokenType) int {
+	if l != lexers.Go && l != lexers.Get("markdown") {
+		return 0
+	}
+	n, at := 0, 0
+	for _, tok := range toks {
+		from, to := at, at+len(tok.Value)
+		at = to
+		if slices.Equal(want[from:to], got[from:to]) || !goDeparts(tok, want[from:to]) {
+			continue
+		}
+		for i := from; i < to; i++ {
+			if want[i] != got[i] {
+				want[i] = got[i]
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// goDeparts reports whether hueview lexes tok otherwise than chroma, whose
+// types for its bytes are want, on purpose: a number that chroma splits,
+// though Go has it as one, or a function whose name starts outside ASCII.
+func goDeparts(tok chroma.Token, want []chroma.TokenType) bool {
+	switch {
+	case tok.Type.InSubCategory(chroma.LiteralNumber):
+		split := slices.ContainsFunc(want, func(t chroma.TokenType) bool { return t != want[0] })
+		return split && goNumber(tok.Value)
+	case tok.Type == chroma.NameFunction:
+		return tok.Value[0] >= utf8.RuneSelf && !slices.ContainsFunc(want, func(t chroma.TokenType) bool { return t != chroma.NameOther })
+	}
+	return false
+}
+
+// goNumber reports whether s is one number in Go.
+func goNumber(s string) bool {
+	var sc scanner.Scanner
+	errs := 0
+	sc.Init(token.NewFileSet().AddFile("", -1, len(s)), []byte(s), func(token.Position, string) { errs++ }, 0)
+	_, tok, lit := sc.Scan()
+	return errs == 0 && lit == s && (tok == token.INT || tok == token.FLOAT || tok == token.IMAG)
 }
 
 // tokenTypes gives each byte of a source of n bytes the type of its token.
@@ -171,10 +226,13 @@ func (d typeDiff) in(code string) string {
 
 // diffChroma lexes code with hueview's lexer and compares its types with
 // those of toks, chroma's tokens for it. It returns a line for each run
-// that differs, or "".
-func diffChroma(own func(string) lex, code string, toks []chroma.Token) string {
+// that differs outside a listed departure, or "".
+func diffChroma(l chroma.Lexer, code string, toks []chroma.Token) string {
 	var b strings.Builder
-	for _, d := range typeDiffs(tokenTypes(toks, len(code)), tokenTypes(tokensOf(own)(code), len(code))) {
+	mine := tokensOf(ownLexers[l])(code)
+	want, got := tokenTypes(toks, len(code)), tokenTypes(mine, len(code))
+	depart(l, mine, want, got)
+	for _, d := range typeDiffs(want, got) {
 		b.WriteString("\n  " + d.in(code))
 	}
 	return b.String()
@@ -195,6 +253,11 @@ func TestOwnLexersSamples(t *testing.T) {
 			"func (t *T[K]) F(a ...int) (n int, err error) {\n\tn &^= 1 &^ 2\n\tn ^= 3 ^ 4\n\tn |= 5 | 6\n\tn <<= 1.5e3 + 2i\n" +
 			"\tn++\nl:\n\tfor i := range a {\n\t\tif !(i <= n && n != 0 || n < 1) {\n\t\t\tgoto l\n\t\t}\n\t}\n" +
 			"\tdefer fmt.Println (len(a), `raw\n`, int (n), nil, <-ch)\n\treturn\n}\n"},
+		{"b.go", "package p\n\nvar a = `{` + `{{{x}}}` + `\n{{- if and (eq .A $b.C) (not $) | len -}} t {{else}}{{/* c */ }} */ -}}\"`\n" +
+			"var b = `{{ $x := \"q\\\"}}\" , 'c' '\\n' '\\x41' '\\u12' '' ''' -}}{{with_ iffy if.x}}{{- /* d\n*/}}{{( }} ) }}{{ ) : - {{`\n" +
+			"var c = `{{1 -2i 3.e+4i 5E-6i -.5e1 .5 7.8e9 7.e 1e2 -017 08 0x1F 0xg 0b1_0 0B1 -0 1_0 ٣ ٣. -1 -1.5 -1.e -2.5e+3i -2.e-3i -6E-7i -8i -9e1 -.5i -09 -0x1Fg -0xg -0b1_2 -٣ -٣. -}} - }}` + `{{/* e */` + `{{-}}`\n" +
+			"var d = \"{{.A}}\" + `{{` + `}}` + `{{a\u200cb if\u200d \u200c}}`\n"},
+		{"c.go", "x :=\u00a008\n"},
 		{"c.js", "if\u200d (a) /b/g\u200d\n"},
 		{"c.py", "'%(a\u200cb)s {a\u200db}'\n"},
 		{"c.html", "<p\u200c a\u200d=b>\n"},
@@ -221,7 +284,7 @@ func TestOwnLexersSamples(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d := diffChroma(ownLexers[l], c.src, it.Tokens()); d != "" {
+		if d := diffChroma(l, c.src, it.Tokens()); d != "" {
 			t.Errorf("%s:%s", c.name, d)
 		}
 	}

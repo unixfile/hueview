@@ -54,6 +54,11 @@ func goSpans(code string) lex {
 	// Go source runs about one token to three bytes, spaces included.
 	out := make([]Span, 0, len(code)/3+16)
 	last := 0
+	if strings.HasPrefix(code, "\ufeff") {
+		// The scanner skips a byte order mark; chroma has no rule for it.
+		last = len("\ufeff")
+		out = append(out, Span{chroma.Error, 0, last})
+	}
 	for l, ok := scan(); ok; {
 		next, more := scan()
 		if l.start >= last {
@@ -62,7 +67,13 @@ func goSpans(code string) lex {
 			}
 			paren := more && next.tok == token.LPAREN
 			tight := paren && next.start == l.end
-			out = append(out, Span{goType(l.tok, l.lit, paren, tight), l.start, l.end})
+			if l.tok == token.STRING && len(l.lit) > 1 && l.lit[0] == '`' && l.lit[len(l.lit)-1] == '`' && strings.Contains(l.lit, "{{") {
+				x := lex{src: code, spans: out}
+				goRaw(&x, l.start, l.end)
+				out = x.spans
+			} else {
+				out = append(out, Span{goType(l.tok, l.lit, paren, tight), l.start, l.end})
+			}
 			last = l.end
 		}
 		l, ok = next, more
@@ -105,9 +116,36 @@ var goBuiltinFuncs = setOf("uint", "uint8", "uint16", "uint32", "uint64", "int",
 var goBuiltinTypes = setOf("uint", "uint8", "uint16", "uint32", "uint64", "int", "int8", "int16", "int32", "int64",
 	"float", "float32", "float64", "complex64", "complex128", "byte", "rune", "string", "bool", "error", "uintptr", "any")
 
+// goFixed holds the type of each keyword and operator, and 0 for other
+// tokens. Chroma has no rule for ^=, so its two characters are punctuation,
+// as most single ones are.
+var goFixed = func() (t [token.TILDE + 1]chroma.TokenType) {
+	for i := range t {
+		tok := token.Token(i)
+		s := tok.String()
+		switch {
+		case tok == token.IMPORT, tok == token.PACKAGE:
+			t[i] = chroma.KeywordNamespace
+		case tok == token.VAR, tok == token.FUNC, tok == token.STRUCT, tok == token.MAP, tok == token.CHAN,
+			tok == token.TYPE, tok == token.INTERFACE, tok == token.CONST:
+			t[i] = chroma.KeywordDeclaration
+		case tok.IsKeyword():
+			t[i] = chroma.Keyword
+		case s == "^=", tok.IsOperator() && len(s) == 1 && !strings.Contains("+-*/%&", s):
+			t[i] = chroma.Punctuation
+		case tok.IsOperator():
+			t[i] = chroma.Operator
+		}
+	}
+	return t
+}()
+
 // goType follows chroma's Go rules: a name before ( is a function, or a
 // builtin when the ( follows at once.
 func goType(tok token.Token, lit string, paren, tight bool) chroma.TokenType {
+	if t := goFixed[tok]; t != 0 {
+		return t
+	}
 	switch {
 	case tok == token.COMMENT:
 		if strings.HasPrefix(lit, "/*") {
@@ -117,13 +155,6 @@ func goType(tok token.Token, lit string, paren, tight bool) chroma.TokenType {
 			return chroma.CommentPreproc
 		}
 		return chroma.CommentSingle
-	case tok == token.IMPORT || tok == token.PACKAGE:
-		return chroma.KeywordNamespace
-	case tok == token.VAR, tok == token.FUNC, tok == token.STRUCT, tok == token.MAP, tok == token.CHAN,
-		tok == token.TYPE, tok == token.INTERFACE, tok == token.CONST:
-		return chroma.KeywordDeclaration
-	case tok.IsKeyword():
-		return chroma.Keyword
 	case tok == token.IDENT:
 		switch {
 		case lit == "true" || lit == "false" || lit == "iota" || lit == "nil":
@@ -151,15 +182,14 @@ func goType(tok token.Token, lit string, paren, tight bool) chroma.TokenType {
 			return chroma.LiteralNumberHex
 		case strings.HasPrefix(lower, "0b"):
 			return chroma.LiteralNumberBin
-		case strings.HasPrefix(lower, "0o"), len(lit) > 1 && lit[0] == '0':
+		case strings.HasPrefix(lower, "0o"), len(lit) > 1 && lit[0] == '0' && !strings.ContainsAny(lit, "89"):
 			return chroma.LiteralNumberOct
 		}
 		return chroma.LiteralNumberInteger
-	case tok == token.XOR_ASSIGN, len(lit) == 1 && strings.Contains("|^<>=!()[]{}.,;:~", lit):
-		// Chroma has no rule for ^=, so its two characters are punctuation.
-		return chroma.Punctuation
-	case tok.IsOperator():
-		return chroma.Operator
+	}
+	if r, _ := runeAt(lit, 0); isSpace(r) {
+		// Chroma takes spaces Go has no place for, eg a no-break space.
+		return chroma.TextWhitespace
 	}
 	return chroma.Error
 }

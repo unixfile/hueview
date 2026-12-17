@@ -27,7 +27,7 @@ func TestShTranslatedString(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d := diffChroma(shSpans, src, it.Tokens()); d != "" {
+		if d := diffChroma(lexers.Get("bash"), src, it.Tokens()); d != "" {
 			t.Errorf("%q:%s", src, d)
 		}
 	}
